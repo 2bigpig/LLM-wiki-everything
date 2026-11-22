@@ -38,6 +38,12 @@ everything是用于收藏、整理和追溯个人知识的工作台。界面采�
 
 抖音真实验收截图位于 `data/real-preview/douyin-after-desktop.png` 和 `douyin-detail-mobile.png`。`douyin-before-reproduced.png` 明确标注为依据修复前已核对空预览状态的界面复现；修复后截图直接读取真实收藏与本站图片。
 
+## C版内容探索图谱
+
+图谱采用连续工作区：中央圆点细线关系网、桌面右侧320px内容详情，1100px以下改为原生dialog抽屉。搜索常驻，日期、类型、归档和跳数收进筛选。圆点大小反映当前图连接数；缩放控制普通标签显隐，悬停突出邻居，选中保持关注范围。灰蓝色表达类型，蓝色表达关注，保留虚线AI建议及证据状态。
+
+媒体封面、原文摘录和收藏历史来自实际持久化数据；资源按来源ID匹配封面，混合收藏不借图。刷新使用增量集合更新，保留现有位置和视角，重新布局由用户主动触发。详见[图谱使用与排错](GRAPH_EXPLORER.md)。本轮前后截图保存在`data/graph-ui/`，使用明确的离线测试资料及隔离PostgreSQL。
+
 ## 致谢
 
 设计流程依据 [unslop](https://github.com/heydamir/unslop)，由 Damir Sokolovsky（[@heydamir](https://x.com/heydamir)）创作，技能及参考材料采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。本次按其九轮流程调整了everything的实际 Vue/CSS 页面，未复制参考图像、未生成图片或视频。

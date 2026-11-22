@@ -106,7 +106,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\prepare-models.ps1 -SkipBuild
 4. 自动创建或更新带引用的 Wiki，展示更新历史。
 5. 编辑个人 Wiki 笔记、查看历史、恢复版本、导出 Markdown。
 6. 再次主动收藏保留独立时间和备注，通过内容资源连接时间线；失败来源可单独重试。
-7. 在“知识图谱”探索收藏、资源、主题与 Wiki，在“发现与回顾”查看每日最多三条有依据的旧资料。
+7. 在“知识图谱”探索收藏、资源、主题与 Wiki；选择节点查看媒体封面及收藏时间线，选择连线核对关联依据。操作与排错见[图谱说明](docs/GRAPH_EXPLORER.md)。在“发现与回顾”查看每日最多三条有依据的旧资料。
 8. 收藏以媒体卡片展示，详情首先预览图片或视频。封面由 Worker 独立异步生成，抖音和普通网页也可提取封面；正常内容页可用标注为“网页快照”的截图兜底。旧资料分批补齐，失败显示原因并支持重试。平台显示本站图片和原站入口，本地视频支持播放与引用时间定位。使用与排错见 [录入与媒体预览](docs/MEDIA_PREVIEWS.md)。
 
 统一输入、图谱、回顾的使用、升级、API 与排错见 [docs/CAPTURE_DISCOVERY.md](docs/CAPTURE_DISCOVERY.md)。已有安装需要停止原 API/Worker、备份后执行 `start-backend.ps1 -Service migrate`，再重启；更新源码不会自动升级运行中的旧进程或数据库。

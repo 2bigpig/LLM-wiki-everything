@@ -86,6 +86,10 @@ export interface GraphData {
 export interface GraphDetail {
   node: GraphNode; timeline: RecordItem[]; truncated: boolean
   record?: RecordItem; content?: string; url?: string
+  summary: string | null; summary_label: string | null
+  preview: MediaPreview | null; previews: MediaPreview[]
+  preview_status: RecordDetail['preview_status']; media_record_id: string | null
+  capture_count: number | null
 }
 export interface ReviewCard {
   id: string; resource_id: string; record_id: string; title: string; kind: string

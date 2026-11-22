@@ -53,6 +53,7 @@ test('统一输入混合素材、再次收藏与图谱时间线', async ({ page 
   await page.locator('.graph-node-button').filter({ hasText: 'youtu.be/revisit-demo' }).first().click()
   await expect(page.locator('.capture-timeline')).toContainText(firstTitle)
   await expect(page.locator('.capture-timeline li')).not.toHaveCount(0)
+  if (await page.locator('.graph-drawer').isVisible()) await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   await page.getByRole('button', { name: '图形', exact: true }).click()
   await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
   expect(errors).toEqual([])

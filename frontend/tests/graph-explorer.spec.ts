@@ -1,0 +1,143 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { Core } from 'cytoscape'
+
+// 只在测试中读取Cytoscape绑定的实例，生产代码不暴露调试入口。
+type GraphElement = HTMLElement & { _cyreg: { cy: Core } }
+
+async function seed(page: Page, suffix: string) {
+  const url = 'https://youtu.be/graph-c-' + suffix
+  const saved = []
+  for (const notes of ['先了解音频转写流程', '关注如何落地到个人项目']) {
+    const response = await page.request.post('/api/captures', { multipart: { text: url, title: '视频内容整理 · ' + suffix, notes } })
+    expect(response.status()).toBe(201); saved.push(await response.json())
+  }
+  const id = saved[1].id
+  await expect.poll(async () => (await (await page.request.get('/api/records/' + id)).json()).preview?.thumbnail_url, { timeout: 20000 }).toBeTruthy()
+  const detail = await (await page.request.get('/api/records/' + id)).json()
+  return { id, url, resource: detail.inputs.find((item: { kind: string }) => item.kind === 'url').resource_id }
+}
+
+test('C版真实资源封面、收藏历史与手机抽屉', async ({ page }, info) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
+  const record = await seed(page, info.project.name)
+  if (info.project.name === 'desktop') await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/graph')
+  await page.getByRole('button', { name: '关系列表', exact: true }).click()
+  const resource = page.locator('.graph-node-button').filter({ hasText: record.url })
+  await resource.click()
+  const inspector = page.getByRole('region', { name: '内容详情' })
+  await expect(inspector.locator('.graph-media img')).toBeVisible()
+  expect(await inspector.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBeTruthy()
+  await expect(inspector.locator('.capture-timeline li')).toHaveCount(2)
+  await expect(inspector).toContainText('同一资源有 2 次收藏记录')
+  await expect(inspector.getByRole('link', { name: '打开原视频', exact: true })).toHaveAttribute('href', record.url)
+  await expect(inspector.locator('video, iframe')).toHaveCount(0)
+  await inspector.getByRole('tab', { name: '关联依据', exact: true }).click()
+  await expect(inspector.locator('.graph-evidence-row').first()).toBeVisible()
+  await inspector.getByRole('tab', { name: '收藏历史' }).click()
+  if (info.project.name === 'mobile') {
+    await expect(page.locator('.graph-drawer')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.graph-drawer')).not.toBeVisible()
+    await expect(resource).toBeFocused()
+    await page.getByRole('button', { name: '图形', exact: true }).click()
+    await page.locator('.graph-canvas').evaluate((el, id) => (el as GraphElement)._cyreg.cy.getElementById('resource:' + id).emit('tap'), record.resource)
+  } else {
+    await page.getByRole('button', { name: '图形', exact: true }).click()
+  }
+  await expect(inspector.locator('.graph-media img')).toBeVisible()
+  await page.screenshot({ path: `../data/graph-ui/after-${info.project.name}.png`, fullPage: true, style: '.notifications { visibility: hidden }' })
+  expect(errors).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+})
+
+test('图谱增量刷新保留位置视角、邻居高亮与缩放标签', async ({ page }, info) => {
+  const record = await seed(page, 'positions-' + info.project.name)
+  await page.goto('/graph?focus=resource:' + record.resource)
+  await page.getByRole('button', { name: '图形', exact: true }).click()
+  await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
+  await expect.poll(() => page.locator('.graph-canvas').evaluate(el => (el as GraphElement)._cyreg.cy.nodes().length)).toBeGreaterThan(0)
+  const geometry = await page.locator('.graph-canvas').evaluate(el => (el as GraphElement)._cyreg.cy.nodes().map(node => node.position()))
+  const distances = geometry.flatMap((a, i) => geometry.slice(i + 1).map(b => Math.hypot(a.x - b.x, a.y - b.y)))
+  expect(Math.min(...distances), JSON.stringify(geometry)).toBeGreaterThan(40)
+  const before = await page.locator('.graph-canvas').evaluate(el => {
+    const cy = (el as GraphElement)._cyreg.cy
+    cy.zoom(1.1); cy.pan({ x: 33, y: 44 })
+    return { positions: cy.nodes().map(n => ({ id: n.id(), ...n.position() })), zoom: cy.zoom(), pan: cy.pan() }
+  })
+  const response = page.waitForResponse(r => r.url().includes('/api/graph?'))
+  await page.getByRole('button', { name: '刷新图谱', exact: true }).click(); await response
+  await expect(page.getByRole('button', { name: '刷新图谱', exact: true })).toBeEnabled()
+  const after = await page.locator('.graph-canvas').evaluate(el => {
+    const cy = (el as GraphElement)._cyreg.cy
+    return { positions: cy.nodes().map(n => ({ id: n.id(), ...n.position() })), zoom: cy.zoom(), pan: cy.pan() }
+  })
+  expect(after).toEqual(before)
+  // 返回一个新增邻居，确认增量更新既补入节点也保持旧节点坐标。
+  await page.route('**/api/graph?*', async route => {
+    const response = await route.fetch(), result = await response.json()
+    result.nodes.push({ id: 'topic:incremental', kind: 'topic', label: '新增邻居', href: '' })
+    result.edges.push({ id: 'incremental-edge', source: 'resource:' + record.resource, target: 'topic:incremental', kind: 'topic', label: '主题归属', feedback: 'fact', evidence: [], reference_id: null, explanation: '验收增量邻居' })
+    await route.fulfill({ response, json: result })
+  })
+  const expanded = page.waitForResponse(r => r.url().includes('/api/graph?'))
+  await page.getByRole('button', { name: '刷新图谱', exact: true }).click(); await expanded
+  await expect.poll(() => page.locator('.graph-canvas').evaluate(el => (el as GraphElement)._cyreg.cy.getElementById('topic:incremental').length)).toBe(1)
+  const retained = await page.locator('.graph-canvas').evaluate(el => (el as GraphElement)._cyreg.cy.nodes().filter(n => n.id() !== 'topic:incremental').map(n => ({ id: n.id(), ...n.position() })))
+  expect(retained).toEqual(before.positions)
+  const styles = await page.locator('.graph-canvas').evaluate((el, id) => {
+    const cy = (el as GraphElement)._cyreg.cy, node = cy.getElementById('resource:' + id)
+    node.emit('mouseover')
+    const focused = node.hasClass('graph-focused'), neighbors = cy.$('.graph-neighbor').length
+    node.emit('mouseout')
+    const cleared = cy.$('.graph-focused').length === 0
+    cy.zoom(0.2)
+    return { focused, neighbors, cleared, shape: node.style('shape'), fontThreshold: node.style('min-zoomed-font-size') }
+  }, record.resource)
+  expect(styles).toMatchObject({ focused: true, cleared: true, shape: 'ellipse' })
+  expect(styles.neighbors).toBeGreaterThan(1)
+  expect(Number.parseFloat(styles.fontThreshold)).toBeGreaterThan(0)
+})
+
+test('详情旧响应隔离、失败重试与320px布局', async ({ page }, info) => {
+  const record = await seed(page, 'failure-' + info.project.name)
+  await page.goto('/graph?focus=resource:' + record.resource)
+  await page.getByRole('button', { name: '关系列表', exact: true }).click()
+  let fail = true
+  await page.route('**/api/graph/nodes/resource/*', async route => {
+    if (fail) await route.fulfill({ status: 503, json: { detail: '内容详情暂时不可用' } })
+    else await route.continue()
+  })
+  await page.locator('.graph-node-button').filter({ hasText: record.url }).click()
+  await expect(page.getByRole('alert')).toContainText('内容详情暂时不可用')
+  fail = false
+  await page.getByRole('button', { name: '重新读取', exact: true }).click()
+  await expect(page.locator('.graph-media img')).toBeVisible()
+  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  await page.unroute('**/api/graph/nodes/resource/*')
+  // 模拟旧资源响应晚到：用户切换到收藏节点后，旧结果不能覆盖新详情。
+  let started!: () => void, release!: () => void
+  const pending = new Promise<void>(resolve => { started = resolve })
+  const released = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/graph/nodes/resource/*', async route => {
+    const response = await route.fetch(); started(); await released
+    await route.fulfill({ response }).catch(() => {})
+  })
+  await page.locator('.graph-node-button').filter({ hasText: record.url }).click(); await pending
+  if (await page.locator('.graph-drawer').isVisible()) await page.keyboard.press('Escape')
+  await page.locator('.graph-node-button').filter({ hasText: '视频内容整理' }).first().click()
+  await expect(page.locator('.graph-inspector')).toContainText('收藏摘要')
+  release()
+  await expect(page.locator('.graph-inspector-heading')).toContainText('收藏事件')
+  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  await page.unroute('**/api/graph/nodes/resource/*')
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.locator('.graph-node-button').filter({ hasText: record.url }).click()
+  await expect(page.locator('.graph-drawer')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+  await page.screenshot({ path: `../data/graph-ui/after-320-${info.project.name}.png`, fullPage: true })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  await expect(page.getByLabel('开始日期', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+})

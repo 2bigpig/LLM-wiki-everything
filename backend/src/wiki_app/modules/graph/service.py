@@ -9,8 +9,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
 from wiki_app.models import (
+    Analysis,
     CaptureInput,
     Record,
+    RecordPreview,
     RecordTopic,
     Relation,
     Resource,
@@ -274,7 +276,9 @@ def node_detail(session, node_id: str, include_archived=False):
         raise AppError("节点不存在或已归档。", "not_found", 404)
     kind, identifier = node_id.split(":", 1)
     cap = get_settings().graph_max_nodes
-    detail = {"node": node, "timeline": [], "truncated": False}
+    detail = {"node": node, "timeline": [], "truncated": False, "summary": None,
+              "summary_label": None, "preview": None, "previews": [],
+              "preview_status": "not_applicable", "media_record_id": None, "capture_count": None}
     if kind == "resource":
         resource = session.get(Resource, identifier)
         capture_ids = select(CaptureInput.record_id).join(Record).where(
@@ -283,12 +287,67 @@ def node_detail(session, node_id: str, include_archived=False):
             *active_record_filters(include_archived))
         records = list(session.scalars(select(Record).where(Record.id.in_(capture_ids)).order_by(
             Record.created_at.desc(), Record.id).limit(cap + 1)))
+        detail["capture_count"] = session.scalar(select(func.count()).select_from(Record).where(
+            Record.id.in_(capture_ids)))
         detail.update(url=resource.url, timeline=[record_out(record) for record in records[:cap]],
                       truncated=len(records) > cap)
+        # 同一混合收藏的其他来源不能借用为当前资源的封面或摘要。
+        inputs = list(session.scalars(select(CaptureInput).join(Record).where(
+            CaptureInput.record_id.in_([r.id for r in records[:cap]]),
+            CaptureInput.version == Record.version, CaptureInput.resource_id == identifier,
+            CaptureInput.included.is_(True), CaptureInput.origin != "notes")))
+        ids = {item.id for item in inputs}
+        source = session.scalar(select(Source).join(Record).where(
+            Source.input_id.in_(ids), Source.version == Record.version).order_by(
+                Record.created_at.desc(), Source.ordinal, Source.id).limit(1))
+        if source and source.text.strip():
+            detail.update(summary=source.text[:get_settings().relation_summary_chars], summary_label="原文摘录")
+        # 只在有界时间线内查找最新可用画面，完整次数由上面的SQL单独统计。
+        rows = {(row.record_id, row.version): row for row in session.scalars(select(RecordPreview).join(Record).where(
+            RecordPreview.record_id.in_([r.id for r in records[:cap]]), RecordPreview.version == Record.version))}
+        fallback = None
+        for record in records[:cap]:
+            row = rows.get((record.id, record.version))
+            media = detail_media(session, record, row, ids)
+            if fallback is None:
+                fallback = media
+            if media["preview"]:
+                detail.update(media)
+                break
+        else:
+            if fallback:
+                detail.update(fallback)
     elif kind == "record":
         record = session.get(Record, identifier)
-        detail["record"] = record_out(record)
+        analysis = session.scalar(select(Analysis).where(Analysis.record_id == identifier,
+            Analysis.version == record.version).order_by(Analysis.created_at.desc(), Analysis.id).limit(1))
+        detail["record"] = record_out(record, analysis)
+        detail["timeline"] = [detail["record"]]
+        detail.update(summary=analysis.summary if analysis else None, summary_label="收藏摘要" if analysis else None)
+        row = session.scalar(select(RecordPreview).where(RecordPreview.record_id == identifier,
+                                                       RecordPreview.version == record.version))
+        detail.update(detail_media(session, record, row))
     elif kind == "wiki":
         page = session.get(WikiPage, identifier)
         detail["content"] = page.generated
     return detail
+
+
+def detail_media(session, record, row, input_ids=None):
+    """只读取已有本地预览；访问图谱不联网、不抽帧、不派发生成任务。"""
+    from wiki_app.modules.library.previews import image_path, public_items
+
+    items = [item for item in (public_items(session, row) if row and row.items else [])
+             if input_ids is None or item["id"] in input_ids]
+    for item in items:
+        if item["thumbnail_url"]:
+            try:
+                image_path(session, record.id, record.version, item["id"])
+            except AppError:
+                item.update(thumbnail_url=None, status="unavailable", error_code="preview_missing",
+                            error_message="预览文件不存在，可到收藏详情重试预览。")
+    ready = next((item for item in items if item["thumbnail_url"]), None)
+    # 资源状态只由匹配来源计算，不能受到同一收藏中其他附件的成功状态影响。
+    status = "partial" if ready and any(item.get("error_code") for item in items) else "ready" if ready else (
+        "pending" if not row or row.status == "pending" else "unavailable" if items else "not_applicable")
+    return {"preview": ready, "previews": items, "preview_status": status, "media_record_id": record.id}
