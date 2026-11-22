@@ -4,7 +4,7 @@ test('页面导航保留全部入口，小屏到桌面均无整页横向溢出',
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
-  for (const label of ['知识 Wiki', '整理进度', '知识图谱', '发现与回顾', '设置与用量', '我的收藏']) {
+  for (const label of ['记录内容', '知识 Wiki', '整理进度', '知识图谱', '发现与回顾', '设置与用量', '我的收藏']) {
     const menu = page.getByRole('button', { name: '打开导航', exact: true })
     if (await menu.isVisible()) await menu.click()
     await page.getByRole('link', { name: label, exact: true }).click()
@@ -20,19 +20,14 @@ test('页面导航保留全部入口，小屏到桌面均无整页横向溢出',
   expect(errors).toEqual([])
 })
 
-test('搜索快捷键、录入焦点、导航退出与主按钮对比度可用', async ({ page }) => {
+test('搜索快捷键、独立录入焦点、手机导航退出与主按钮对比度可用', async ({ page }) => {
   await page.goto('/')
   const search = page.getByLabel('搜索知识库', { exact: true })
   await page.keyboard.press('Control+k')
   await expect(search).toBeFocused()
-  const capture = page.getByRole('button', { name: '记录内容', exact: true })
-  await capture.focus()
-  await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog').filter({ has: page.getByLabel('内容', { exact: true }) })
-  await expect(dialog.getByLabel('内容', { exact: true })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(dialog).not.toBeVisible()
-  await expect(capture).toBeFocused()
+  await page.goto('/capture')
+  await expect(page.getByLabel('内容', { exact: true })).toBeFocused()
+  const capture = page.getByRole('button', { name: '保存到知识库', exact: true })
   const menu = page.getByRole('button', { name: '打开导航', exact: true })
   if (await menu.isVisible()) {
     await menu.click()

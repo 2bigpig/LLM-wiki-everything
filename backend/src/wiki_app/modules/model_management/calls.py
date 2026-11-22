@@ -3,25 +3,22 @@
 import time
 
 from pydantic import ValidationError
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError, BudgetExceeded
-from wiki_app.integrations.resources import BUDGET_LOCK
 from wiki_app.models import ModelCall, ModelConnection, ProcessingRun, Record
 
-from . import runtime
+from . import budget, runtime
 from .service import decrypt, revision_config
 
 
 def execute(config, operation, reservation, callback, *, run_id=None, stage="", request_hash="", validate=None):
-    from wiki_app.integrations.llm import month_start
-
     settings = get_settings()
     with db.transaction() as session:
-        if db.engine.dialect.name == "postgresql":
-            session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": BUDGET_LOCK})
+        budget.lock(session)
+        current = budget.now()
         revision_config(session, config["revision_id"])
         if run_id:
             run = session.get(ProcessingRun, run_id)
@@ -40,18 +37,18 @@ def execute(config, operation, reservation, callback, *, run_id=None, stage="", 
                 ModelCall.run_id == run_id, ModelCall.operation == "llm"))
             if operation == "llm" and count >= settings.max_calls_per_run:
                 raise BudgetExceeded("本次整理达到模型调用上限，请调整配置后重试。")
-        used = session.scalar(select(func.coalesce(func.sum(ModelCall.charged_tokens), 0)).where(
-            ModelCall.created_at >= month_start()))
-        if reservation and used + reservation > settings.monthly_token_limit:
-            raise BudgetExceeded()
-        connection = session.get(ModelConnection, config["connection_id"])
-        key = decrypt(connection.key_cipher)
-        call = ModelCall(run_id=run_id, connection_id=connection.id, revision_id=config["revision_id"],
-            operation=operation, stage=stage or operation, model=config["model"],
-            request_hash=request_hash, charged_tokens=reservation)
-        session.add(call)
-        session.flush()
-        call_id = call.id
+        allowed = budget.admit(session, reservation, current)
+        if allowed:
+            connection = session.get(ModelConnection, config["connection_id"])
+            key = decrypt(connection.key_cipher)
+            call = ModelCall(run_id=run_id, connection_id=connection.id, revision_id=config["revision_id"],
+                operation=operation, stage=stage or operation, model=config["model"],
+                request_hash=request_hash, charged_tokens=reservation, created_at=current)
+            session.add(call)
+            session.flush()
+            call_id = call.id
+    if not allowed:
+        raise budget.DailyBudgetExceeded(budget.window(current)[2])
     start, result = time.monotonic(), None
     try:
         result = callback(key)

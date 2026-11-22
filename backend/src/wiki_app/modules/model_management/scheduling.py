@@ -3,17 +3,21 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import inspect, select
-from sqlalchemy.schema import CreateColumn
+from sqlalchemy import select
 
 from wiki_app import db
 from wiki_app.config import LLMScheduleSettings, get_settings
 from wiki_app.errors import AppError
-from wiki_app.models import CaptureInsight, ModelPreferences, ProcessingRun, Record, now
+from wiki_app.models import CaptureInsight, ProcessingRun, Record, now
 
 from .service import config_lock, preferences
 
 WAITING = "waiting_schedule"
+
+
+def prepare_schema(engine):
+    """兼容已有准备命令，开发期结构补齐统一交给数据库模块。"""
+    db.prepare_runtime_schema(engine)
 
 
 class ScheduleDeferred(AppError):
@@ -21,23 +25,6 @@ class ScheduleDeferred(AppError):
         self.scheduled_for = scheduled_for
         local = scheduled_for.astimezone(ZoneInfo(policy.timezone))
         super().__init__(f"等待 LLM 执行时段，预计 {local:%m-%d %H:%M}（{policy.timezone}）继续。", WAITING, 409)
-
-
-def prepare_schema(engine):
-    """开发期幂等补齐当前字段，保留全部数据，不新增版本迁移或迁移记录。"""
-    targets = {ModelPreferences: ("llm_schedule",), ProcessingRun: ("llm_admitted_at", "scheduled_for"),
-               CaptureInsight: ("llm_admitted_at", "scheduled_for")}
-    with engine.begin() as connection:
-        # 多个准备入口同时启动时序列化 DDL；SQLite 只用于隔离业务测试。
-        if connection.dialect.name == "postgresql":
-            connection.exec_driver_sql("SELECT pg_advisory_xact_lock(81020261121)")
-        for model, names in targets.items():
-            table = model.__table__
-            columns = {c["name"] for c in inspect(connection).get_columns(table.name)}
-            for name in names:
-                if name not in columns:
-                    column = str(CreateColumn(table.c[name]).compile(dialect=connection.dialect))
-                    connection.exec_driver_sql(f'ALTER TABLE "{table.name}" ADD COLUMN {column}')
 
 
 def read_policy(session):
@@ -115,6 +102,9 @@ def tick(current=None):
     current = current or now()
     with db.transaction() as session:
         config_lock(session)
+        from .budget import resume_waiting
+
+        resume_waiting(session, current)
         refresh_waiting(session, read_policy(session), current)
 
 

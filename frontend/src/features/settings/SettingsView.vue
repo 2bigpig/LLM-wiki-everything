@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, date, type Capabilities, type Usage } from '../../api'
 import ModelSettings from './ModelSettings.vue'
 import QuickModelSetup from './QuickModelSetup.vue'
 import LLMSchedule from './LLMSchedule.vue'
+import TokenBudget from './TokenBudget.vue'
+import CaptureBrowser from './CaptureBrowser.vue'
 import type { Overview } from './types'
 const settingsRevision = ref(0), advanced = ref(false), overview = ref<Overview | null>(null)
 const capabilities = ref<Capabilities | null>(null), usage = ref<Usage | null>(null), error = ref(''), loading = ref(true)
 // 路由离开后忽略迟到响应，开发阶段直接加载配置，不设置临时登录状态。
 let generation = 0
-const percent = computed(() => usage.value ? Math.min(100, usage.value.used_tokens / usage.value.limit * 100) : 0)
 async function load() {
   const request = ++generation
   try {
@@ -34,11 +35,12 @@ onMounted(load)
   <template v-if="overview">
     <QuickModelSetup :data="overview" @changed="changed" />
     <LLMSchedule />
+    <TokenBudget />
+    <CaptureBrowser />
     <div class="secondary-status">
-      <section class="compact-usage"><h2>模型用量</h2><p v-if="usage">{{ usage.used_tokens.toLocaleString() }} / {{ usage.limit.toLocaleString() }} Tokens<span v-if="usage.has_estimates"> · 含保守预留</span></p><p v-else>暂未读取用量</p><div v-if="usage" class="usage-bar"><i :style="{ width: percent + '%' }" /></div></section>
       <section v-if="capabilities" class="compact-services"><h2>当前整理能力</h2><div><span v-for="item in [{ name: 'LLM', enabled: capabilities.llm }, { name: 'OCR · PaddleOCR', enabled: capabilities.ocr }, { name: 'ASR', enabled: capabilities.asr }, { name: '语义检索 · BGE-M3', enabled: capabilities.embeddings }]" :key="item.name"><i class="service-dot" :class="{ ready: item.enabled }" />{{ item.name }} · {{ item.enabled ? '已配置' : '未启用' }}</span></div><p>Embedding 与 OCR 为项目内置模型，无需配置；状态仅代表已配置</p></section>
     </div>
-    <details class="advanced-settings" @toggle="advanced = ($event.target as HTMLDetailsElement).open"><summary>高级设置<span>LLM 连接、阶段用途与调用记录</span></summary><template v-if="advanced"><ModelSettings :key="settingsRevision" @changed="changed" /><section class="paper settings-card recent-calls"><h2>最近的模型调用</h2><div v-if="usage?.calls.length" class="usage-list"><div v-for="call in usage.calls.slice(0, 20)" :key="call.id"><span><strong>{{ call.model }}</strong><small>{{ call.stage }} · {{ date(call.created_at) }}</small></span><span>{{ call.charged_tokens.toLocaleString() }} Tokens<small>{{ call.status === 'succeeded' ? '返回成功' : '含预留或异常调用' }}</small></span></div></div><p v-else class="subtle">尚无模型调用</p><p v-if="capabilities" class="subtle">{{ capabilities.support_note }} · 单次上传上限 {{ capabilities.max_upload_mb }} MB · 音视频时长上限 {{ capabilities.max_media_minutes }} 分钟</p></section></template></details>
+    <details class="advanced-settings" @toggle="advanced = ($event.target as HTMLDetailsElement).open"><summary>高级设置<span>LLM 连接、模型参数与调用记录</span></summary><template v-if="advanced"><ModelSettings :key="settingsRevision" @changed="changed" /><section class="paper settings-card recent-calls"><h2>最近的模型调用</h2><div v-if="usage?.calls.length" class="usage-list"><div v-for="call in usage.calls.slice(0, 20)" :key="call.id"><span><strong>{{ call.model }}</strong><small>{{ call.stage }} · {{ date(call.created_at) }}</small></span><span>{{ call.charged_tokens.toLocaleString() }} Tokens<small>{{ call.status === 'succeeded' ? '返回成功' : '含预留或异常调用' }}</small></span></div></div><p v-else class="subtle">尚无模型调用</p><p v-if="capabilities" class="subtle">{{ capabilities.support_note }} · 单次上传上限 {{ capabilities.max_upload_mb }} MB · 音视频时长上限 {{ capabilities.max_media_minutes }} 分钟</p></section></template></details>
   </template>
 </template>
 

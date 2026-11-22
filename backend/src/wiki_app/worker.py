@@ -50,6 +50,14 @@ def rebuild_space(space_id: str):
     rebuild(space_id)
 
 
+@app.task(queue="pipeline")
+def prepare_preview(preview_id: str):
+    """预览复用现有消费者，不调用模型，也不参与 LLM 时段判断。"""
+    from wiki_app.modules.library.previews import generate
+
+    generate(preview_id)
+
+
 async def dispatch():
     settings = get_settings()
     last_review_check = float("-inf")
@@ -67,6 +75,14 @@ async def dispatch():
 
             # 待办只在允许时放回正常队列，等待时不占消费者或消耗重试。
             tick()
+            from wiki_app.modules.library.previews import pending as pending_previews
+
+            for preview_id in pending_previews():
+                try:
+                    await prepare_preview.configure(lock=f"preview:{preview_id}",
+                        queueing_lock=f"preview:{preview_id}").defer_async(preview_id=preview_id)
+                except procrastinate.exceptions.AlreadyEnqueued:
+                    pass
             with db.SessionLocal() as session:
                 pending = list(
                     session.scalars(
@@ -143,6 +159,9 @@ async def serve():
             for sig in handled
         }
         dispatcher = asyncio.create_task(dispatch())
+        # 连接与信号处理就绪后才报告启动，避免调用方在连接期间发 Ctrl+C。
+        logger.info("Worker 启动 queue=pipeline concurrency=%d data_dir=%s",
+                    settings.worker_concurrency, settings.data_dir.resolve())
         try:
             await consumer.run()
         finally:
@@ -155,8 +174,6 @@ async def serve():
 def main():
     """以可导入模块启动，保持队列中的任务函数名稳定，并初始化本地日志。"""
     configure_logging("worker")
-    logger.info("Worker 启动 queue=pipeline concurrency=%d data_dir=%s",
-                get_settings().worker_concurrency, get_settings().data_dir.resolve())
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     try:

@@ -14,6 +14,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: LibraryView },
+    { path: '/capture', component: () => import('./features/library/CaptureView.vue') },
     { path: '/records/:id', component: RecordView },
     { path: '/wiki', component: WikiView },
     { path: '/wiki/:id', component: WikiDetailView },

@@ -26,6 +26,7 @@ from wiki_app.models import (
 from wiki_app.modules.capture.service import current_inputs
 from wiki_app.modules.capture.topics import sync_topics, validate_topic_evidence
 from wiki_app.modules.knowledge.service import apply_wiki, save_relation, title_key
+from wiki_app.modules.model_management.budget import DailyBudgetExceeded
 from wiki_app.modules.model_management.scheduling import ScheduleDeferred
 from wiki_app.modules.search.service import index_sources, retrieve, searchable
 from wiki_app.schemas import AnalysisDraft, RelationsDraft, WikiDrafts
@@ -127,6 +128,10 @@ def extract_node(state: RunState):
                     )
                 )
         record.coverage = coverage
+        # 读取后的预览独立派发；LLM 等待优惠时段或配置时，画面仍可正常准备。
+        from wiki_app.modules.library.previews import request_preview
+
+        request_preview(session, record.id, run.version)
     # 向量化独立于 LLM；无密钥或分析失败时原文仍可进入语义检索。
     index_sources(record.id, run.version)
     return {}
@@ -157,6 +162,7 @@ def analyze_node(state: RunState):
             "整理本组资料。根据内容和用户用途选择摘要、学习整理、面试复盘或随笔整理。"
             "面试整理问题与回答，保留引用；不要编造评分。用户自述保留身份。"
             "每个要点必须引用给定 source_ids；AI 推断单独写 observations。"
+            "标题和封面只是标识，未读取的音轨、图片或页面不能推测其内容；总结只覆盖实际提供的证据。"
             "可用 topic_evidence 为每个主题给出支持它的 source_ids；不要把混合输入的主题套给所有附件。",
             {
                 "title": record.title,
@@ -400,7 +406,7 @@ def execute_run(run_id: str, checkpointer):
             run.error = (
                 exc.message if isinstance(exc, AppError) else "处理异常，请查看服务日志并重试。"
             )
-            deferred = isinstance(exc, ScheduleDeferred) and status == "waiting_schedule"
+            deferred = isinstance(exc, (ScheduleDeferred, DailyBudgetExceeded)) and status in ("waiting_schedule", "budget_exceeded")
             run.finished_at = None if deferred else now()
             if deferred:
                 run.scheduled_for = exc.scheduled_for

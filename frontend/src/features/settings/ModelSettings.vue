@@ -12,15 +12,11 @@ const connectionDialog = ref<HTMLDialogElement>(), modelDialog = ref<HTMLDialogE
 const connectionId = ref(''), modelId = ref(''), replaceKey = ref(false), key = ref('')
 const connection = ref({ name: '', provider: 'custom', protocol: 'openai', base_url: '', enabled: true })
 const model = ref({ connection_id: '', name: '', model: '', kind: 'llm', enabled: true, timeout_seconds: 180, max_output_tokens: 2400, temperature: null as number | null, thinking: 'default', api_version: '2024-10-21' })
-const bindings = ref<Record<string, string | null>>({})
-const stages = [{ id: 'default', name: '默认模型' }, { id: 'analyze', name: '分析与综合' }, { id: 'relate', name: '内容关联' }, { id: 'wiki', name: 'Wiki 生成' }, { id: 'revisit', name: '深层回顾' }]
 const protocols = ['openai', 'azure', 'anthropic', 'google', 'deepseek']
-const llms = computed(() => data.value?.models.filter(m => m.kind === 'llm') || [])
-function available(profile: Profile) { return profile.enabled && !!data.value?.connections.find(c => c.id === profile.connection_id)?.enabled }
 // 内置 BGE 和历史向量连接不进入用户可编辑列表。
 const llmConnections = computed(() => data.value?.connections.filter(c => !c.read_only && c.protocol !== 'bge') || [])
 async function load(quiet = false) {
-  try { const result = await api<Overview>('/model-settings'); data.value = result; if (!quiet) bindings.value = Object.fromEntries(stages.map(s => [s.id, result.bindings[s.id] || null])); error.value = '' }
+  try { data.value = await api<Overview>('/model-settings'); error.value = '' }
   catch (e) { if (!quiet) error.value = (e as Error).message }
 }
 async function perform(action: () => Promise<unknown>, message: string) {
@@ -64,6 +60,9 @@ async function test(row: Profile, kind: string) {
 async function toggle(row: Connection) {
   await perform(() => api('/model-settings/connections/' + row.id, { method: 'PATCH', body: JSON.stringify({ name: row.name, provider: row.provider, protocol: row.protocol, base_url: row.base_url, enabled: !row.enabled }) }), row.enabled ? '连接已停用，后续调用将停止。' : '连接已启用。')
 }
+async function useDefault(profile: Profile) {
+  await perform(() => api('/model-settings/bindings', { method: 'PUT', body: JSON.stringify({ bindings: { default: profile.id } }) }), '默认模型已更新，全部整理阶段统一使用此模型。')
+}
 onMounted(() => { void load() })
 onUnmounted(() => { key.value = ''; connectionDialog.value?.close(); modelDialog.value?.close() })
 </script>
@@ -83,17 +82,11 @@ onUnmounted(() => { key.value = ''; connectionDialog.value?.close(); modelDialog
           <p v-if="row.id === discoverConnection" class="subtle model-address">发现的模型：{{ discovered.join('、') || '服务未返回列表，请手动添加。' }}</p>
           <div v-for="profile in data.models.filter(m => m.connection_id === row.id)" :key="profile.id" class="model-profile">
             <div><strong>{{ profile.name }}</strong><p class="subtle">LLM · {{ profile.model }} · {{ profile.enabled ? '已启用' : '已停用' }}</p><p v-if="profile.probes.length" class="subtle">最近测试：{{ profile.probes[0]?.succeeded ? '通过' : '未通过' }} · {{ profile.probes[0]?.detail }}</p><p v-else class="subtle">尚未验证 · 配置成功不代表模型能力已通过测试</p></div>
-            <div class="button-row"><button class="button" :disabled="busy" @click="openModel(profile)">编辑模型</button><button class="button" :disabled="busy || !row.enabled || !profile.enabled" @click="test(profile, 'connection')">测试调用</button><button class="button" :disabled="busy || !row.enabled || !profile.enabled" @click="test(profile, 'json')">测试 JSON</button></div>
+            <div class="button-row"><button class="button" :disabled="busy || !row.enabled || !profile.enabled || data.bindings.default === profile.id" @click="useDefault(profile)">{{ data.bindings.default === profile.id ? '当前默认模型' : '设为默认模型' }}</button><button class="button" :disabled="busy" @click="openModel(profile)">编辑模型</button><button class="button" :disabled="busy || !row.enabled || !profile.enabled" @click="test(profile, 'connection')">测试调用</button><button class="button" :disabled="busy || !row.enabled || !profile.enabled" @click="test(profile, 'json')">测试 JSON</button></div>
           </div>
         </article>
       </div>
-      <p class="subtle">测试会发送少量测试文本，可能产生厂商调用费用，计入本月额度。复制配置需要重新填写密钥。</p>
-      <hr />
-      <h2>用途分配</h2><p class="subtle">未覆写的阶段使用默认模型。修改对新任务生效，自动重试保留原修订。</p>
-      <form @submit.prevent="perform(() => api('/model-settings/bindings', { method: 'PUT', body: JSON.stringify({ bindings }) }), '用途分配已保存。')">
-        <div class="model-form-grid"><label v-for="stage in stages" :key="stage.id" class="field">{{ stage.name }}<select v-model="bindings[stage.id]" :aria-label="stage.name"><option :value="null">{{ stage.id === 'default' ? '未配置' : '使用默认模型' }}</option><option v-for="profile in llms" :key="profile.id" :value="profile.id" :disabled="!available(profile)">{{ profile.name }} · {{ profile.model }}{{ available(profile) ? '' : '（已停用）' }}</option></select></label></div>
-        <button class="button primary" :disabled="busy">保存用途分配</button>
-      </form>
+      <p class="subtle">测试会发送少量测试文本，可能产生厂商调用费用，计入今日额度。复制配置需要重新填写密钥。</p>
       <p v-if="busy" class="subtle" role="status">正在处理，请等待结果…</p>
     </template>
   </section>

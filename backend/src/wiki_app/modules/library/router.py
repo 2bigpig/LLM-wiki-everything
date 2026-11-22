@@ -17,6 +17,7 @@ from wiki_app.models import (
     CaptureInsight,
     ProcessingRun,
     Record,
+    RecordPreview,
     Relation,
     Source,
     WikiPage,
@@ -87,7 +88,16 @@ def list_records(
             )
         )
         analyses = latest_analyses(session, [r.id for r in records])
-        return {"items": [record_out(r, analyses.get(r.id)) for r in records], "total": total}
+        from wiki_app.modules.library.previews import for_records
+
+        previews = for_records(session, records)
+        versions = {record.id: record.version for record in records}
+        preview_states = {row.record_id: row.status for row in session.scalars(
+            select(RecordPreview).where(RecordPreview.record_id.in_(versions)))
+            if row.version == versions[row.record_id]}
+        return {"items": [{**record_out(r, analyses.get(r.id)), "preview": previews.get(r.id)}
+                          | {"preview_status": preview_states.get(r.id, "pending")}
+                          for r in records], "total": total}
 
 
 @router.post("/records", status_code=201)
@@ -176,15 +186,23 @@ def record_detail(record_id: str):
             for page in session.scalars(select(WikiPage))
             if source_ids.intersection(page.source_ids)
         ]
+        from wiki_app.modules.library.previews import public_items
+
+        preview_row = session.scalar(select(RecordPreview).where(
+            RecordPreview.record_id == record_id, RecordPreview.version == record.version))
+        previews = public_items(session, preview_row)
         return {
             **record_out(record, analyses[0] if analyses else None),
+            "preview": next((item for item in previews if item["thumbnail_url"]), None),
+            "previews": previews,
+            "preview_status": preview_row.status if preview_row else "pending",
             "analyses": [analysis_out(a) for a in analyses],
             "runs": [run_out(r) for r in runs],
             "sources": source_out(session, sources),
             "attachments": attachments_out(session, record_id),
             "relations": relations,
             "pages": pages,
-            "inputs": [input_out(item) for item in current_inputs(session, record)],
+            "inputs": [input_out(item, session) for item in current_inputs(session, record)],
             "history_matches": history_matches(session, record),
             "context_suggestions": context_suggestions(session, record),
             "insights": [{**columns(item, "id version status explanation evidence feedback error created_at scheduled_for"),
@@ -194,6 +212,28 @@ def record_detail(record_id: str):
                              CaptureInsight.record_id == record.id).order_by(CaptureInsight.created_at.desc())
                              .limit(get_settings().record_history_limit))],
         }
+
+
+@router.get("/records/{record_id}/previews/{version}/{item_id}")
+def preview_image(record_id: str, version: int, item_id: str):
+    """只读取该记录版本已登记的缩略图，不能作为任意文件或 URL 代理。"""
+    from wiki_app.modules.library.previews import image_path
+
+    with db.SessionLocal() as session:
+        return FileResponse(image_path(session, record_id, version, item_id), media_type="image/jpeg",
+                            headers={"X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/records/{record_id}/previews/retry")
+def retry_preview(record_id: str):
+    from wiki_app.modules.library.previews import request_preview
+
+    with db.transaction() as session:
+        record = get_record(session, record_id, lock=True)
+        if record.archived:
+            raise AppError("请先恢复归档记录。")
+        row = request_preview(session, record.id, record.version, retry=True)
+        return {"status": row.status}
 
 
 @router.put("/records/{record_id}")

@@ -11,8 +11,8 @@ test('保存短文、追溯来源、维护个人 Wiki，并找回旧内容', asy
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /^我的收藏/ })).toBeVisible()
-  await page.getByRole('button', { name: '记录内容', exact: true }).click()
-  const dialog = page.getByRole('dialog')
+  await page.goto('/capture')
+  const dialog = page.locator('.capture-form')
   await expect(dialog).toBeVisible()
   await dialog.getByText('更多选项', { exact: true }).click()
   await dialog.getByLabel('标题').fill('Rerank 浏览器验收记录')
@@ -44,8 +44,8 @@ test('保存短文、追溯来源、维护个人 Wiki，并找回旧内容', asy
 
 test('来源中的 HTML 与图片不能执行，设置和任务页面可访问', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '记录内容', exact: true }).click()
-  const dialog = page.getByRole('dialog')
+  await page.goto('/capture')
+  const dialog = page.locator('.capture-form')
   await dialog.getByText('更多选项', { exact: true }).click()
   await dialog.getByLabel('标题').fill('Rerank HTML 渲染边界测试')
   await dialog.getByLabel('内容', { exact: true }).fill('<img src=x onerror="window.__renderProbe=1">\n![外部图片](https://remote-image.invalid/image.png)\nRerank 原文。')

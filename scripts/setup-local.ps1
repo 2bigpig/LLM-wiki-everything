@@ -12,7 +12,7 @@ try {
         python -m venv .venv
         if ($LASTEXITCODE -ne 0) { throw '创建虚拟环境失败，请检查 Python 3.11–3.13 是否可用。' }
     }
-    & ./.venv/Scripts/python.exe -m pip install --cache-dir data/dev/pip-cache -c backend/constraints.txt -e './backend[dev]'
+    & ./.venv/Scripts/python.exe -m pip install --cache-dir data/dev/pip-cache -c backend/constraints.txt -e './backend[dev,browser]'
     if ($LASTEXITCODE -ne 0) { throw '本地 Python 依赖安装失败。' }
     & ./.venv/Scripts/python.exe -m wiki_app.configuration migrate-env
     if ($LASTEXITCODE -ne 0) { throw '旧环境迁移失败，原文件已保留。' }
@@ -28,6 +28,9 @@ try {
         Invoke-WebRequest -UseBasicParsing -Uri $public.ffmpeg_download_url -TimeoutSec $public.ffmpeg_download_timeout_seconds -OutFile $archive
         Expand-Archive -LiteralPath $archive -DestinationPath $public.ffmpeg_dir -Force
     }
+    # 复用本机 Chrome/Edge；没有可用浏览器时才下载 Chromium。
+    & ./.venv/Scripts/python.exe -m wiki_app.integrations.prepare_browser
+    if ($LASTEXITCODE -ne 0) { throw '浏览器准备失败；静态封面仍可使用，请检查网络后重试。' }
     Write-Host '本地环境已准备；接着运行 start-services.ps1、数据库 migrate 和 start-backend.ps1。'
 }
 finally { Pop-Location }

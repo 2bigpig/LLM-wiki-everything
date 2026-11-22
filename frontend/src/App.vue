@@ -1,21 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, type Capabilities } from './api'
-import { composerOpen, notifications, refreshVersion } from './state'
+import { api, type BudgetStatus, type Capabilities } from './api'
+import { notifications, notify, refreshVersion } from './state'
 import Icon from './components/Icon.vue'
-import Composer from './features/library/Composer.vue'
 
 const route = useRoute(), router = useRouter()
 const overview = ref({ records: 0, pages: 0, relations: 0, pending: 0 })
 const capabilities = ref<Capabilities | null>(null)
+const tokenBudget = ref<BudgetStatus | null>(null)
 const search = ref(''), searchInput = ref<HTMLInputElement>()
 const mobileMenu = ref<HTMLDialogElement>()
-const heading = computed(() => route.path.startsWith('/wiki') ? '知识 Wiki'
+const heading = computed(() => route.path.startsWith('/capture') ? '记录内容' : route.path.startsWith('/wiki') ? '知识 Wiki'
   : route.path.startsWith('/tasks') ? '整理进度' : route.path.startsWith('/settings') ? '设置与用量'
   : route.path.startsWith('/search') ? '搜索资料' : route.path.startsWith('/graph') ? '知识图谱'
     : route.path.startsWith('/reviews') ? '发现与回顾' : '我的收藏')
 const navigation = [
+  { path: '/capture', label: '记录内容', icon: 'plus' },
   { path: '/', label: '我的收藏', icon: 'library' }, { path: '/wiki', label: '知识 Wiki', icon: 'wiki' },
   { path: '/tasks', label: '整理进度', icon: 'tasks' },
   { path: '/graph', label: '知识图谱', icon: 'branch' },
@@ -25,6 +26,11 @@ async function load() {
   try {
     const [stats, caps] = await Promise.all([api<typeof overview.value>('/overview'), api<Capabilities>('/capabilities')])
     overview.value = stats; capabilities.value = caps
+    try {
+      const value = await api<BudgetStatus>('/usage/status')
+      if (value.blocked && !tokenBudget.value?.blocked) notify('今日 Token 额度不足，LLM 已暂停，请到设置页审批处理。', true)
+      tokenBudget.value = value
+    } catch { /* 用量警报读取失败不阻断其他页面，设置页会显示具体错误。 */ }
   } catch { /* 页面自身显示连接错误，侧栏不重复弹出通知。 */ }
 }
 function submitSearch() { if (search.value.trim()) void router.push({ path: '/search', query: { q: search.value.trim() } }) }
@@ -67,16 +73,14 @@ watch(refreshVersion, load)
     <div class="main-shell">
       <header class="topbar"><button class="icon-button menu-trigger" aria-label="打开导航" aria-haspopup="dialog" @click="mobileMenu?.showModal()"><Icon name="menu" /></button><span class="breadcrumb"><span class="breadcrumb-root">资料库 <span>/</span></span> <strong>{{ heading }}</strong></span>
         <form class="global-search" role="search" @submit.prevent="submitSearch"><Icon name="search" /><input ref="searchInput" v-model="search" aria-label="搜索知识库" placeholder="搜索收藏与知识" /><kbd>Ctrl K</kbd></form>
-        <button class="button primary compact" @click="composerOpen = true"><Icon name="plus" :size="17" /><span>记录内容</span></button>
       </header>
-      <main class="page"><RouterView /></main>
+      <main class="page"><div v-if="tokenBudget?.blocked" class="error-panel budget-banner" role="alert"><strong>今日 Token 额度不足，新的 LLM 请求已暂停。</strong><RouterLink class="text-link" to="/settings#token-budget">处理今日额度</RouterLink></div><RouterView /></main>
       <footer class="page-footer"><span>everything · 个人知识库</span><span>保留原文，连接知识</span></footer>
     </div>
     <dialog ref="mobileMenu" class="mobile-menu" aria-label="页面导航" @click="event => { if (event.target === mobileMenu) mobileMenu.close() }">
       <div class="section-title"><span class="brand"><Icon name="archive" /><span>everything</span></span><button class="icon-button" aria-label="关闭导航" @click="mobileMenu?.close()"><Icon name="close" /></button></div>
       <p class="nav-label">资料库</p><nav aria-label="手机主导航"><RouterLink v-for="item in navigation" :key="item.path" :to="item.path" class="nav-item" :class="{ active: isActive(item.path) }" :aria-current="isActive(item.path) ? 'page' : undefined" @click="mobileMenu?.close()"><Icon :name="item.icon" /><span>{{ item.label }}</span></RouterLink><RouterLink to="/settings" class="nav-item" :class="{ active: isActive('/settings') }" :aria-current="isActive('/settings') ? 'page' : undefined" @click="mobileMenu?.close()"><Icon name="settings" /><span>设置与用量</span></RouterLink></nav>
     </dialog>
-    <Composer v-if="composerOpen" @close="composerOpen = false" />
     <div class="notifications" aria-live="polite"><div v-for="item in notifications" :key="item.id" class="notification" :class="{ error: item.error }">{{ item.text }}</div></div>
   </div>
 </template>

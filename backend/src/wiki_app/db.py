@@ -45,3 +45,42 @@ def transaction() -> Generator[Session, None, None]:
 def get_session() -> Generator[Session, None, None]:
     with SessionLocal() as session:
         yield session
+
+
+def prepare_runtime_schema(engine):
+    """开发期幂等补齐当前字段，保留全部数据，不新增版本迁移或迁移记录。"""
+    from sqlalchemy import inspect, text
+    from sqlalchemy.schema import CreateColumn
+
+    from wiki_app.models import (
+        CaptureInsight,
+        CapturePart,
+        ModelPreferences,
+        ProcessingRun,
+        RecordPreview,
+        TokenBudgetAlert,
+        TokenBudgetApproval,
+    )
+
+    targets = {ModelPreferences: ("llm_schedule",), ProcessingRun: ("llm_admitted_at", "scheduled_for"),
+               CaptureInsight: ("llm_admitted_at", "scheduled_for"), RecordPreview: ("generation_revision",)}
+    with engine.begin() as connection:
+        # 多个准备入口同时启动时序列化 DDL；SQLite 只用于隔离业务测试。
+        if connection.dialect.name == "postgresql":
+            connection.exec_driver_sql("SELECT pg_advisory_xact_lock(81020261121)")
+        namespace = connection.scalar(text("SELECT current_schema()")) if connection.dialect.name == "postgresql" else None
+        # PostgreSQL search_path 会回退 public；必须在当前schema显式检查/建表，避免测试或租户串库。
+        for model in (RecordPreview, TokenBudgetApproval, TokenBudgetAlert, CapturePart):
+            if not inspect(connection).has_table(model.__tablename__, schema=namespace):
+                if namespace:
+                    connection = connection.execution_options(schema_translate_map={None: namespace})
+                model.__table__.create(connection, checkfirst=False)
+                if namespace:
+                    connection = connection.execution_options(schema_translate_map=None)
+        for model, names in targets.items():
+            table = model.__table__
+            columns = {c["name"] for c in inspect(connection).get_columns(table.name, schema=namespace)}
+            for name in names:
+                if name not in columns:
+                    column = str(CreateColumn(table.c[name]).compile(dialect=connection.dialect))
+                    connection.exec_driver_sql(f'ALTER TABLE "{table.name}" ADD COLUMN {column}')

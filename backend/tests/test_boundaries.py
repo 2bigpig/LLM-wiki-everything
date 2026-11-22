@@ -92,7 +92,7 @@ def test_development_access_and_media_without_temporary_token(client, monkeypatc
 
 def test_model_cache_and_conservative_budget(client, monkeypatch, configure):
     monkeypatch.setenv("LLM_API_KEY", "offline-test-only")
-    configure(llm={"llm_model": "test-model", "monthly_token_limit": 100000})
+    configure(llm={"llm_model": "test-model", "daily_token_limit": 100000})
     get_settings.cache_clear()
     saved = client.post("/api/records", json={"content": "预算验证"}).json()
     run_id = client.get("/api/records/" + saved["id"]).json()["runs"][0]["id"]
@@ -131,7 +131,7 @@ def test_model_cache_and_conservative_budget(client, monkeypatch, configure):
     llm.invalidate_result(run_id, "test")
     llm.complete(run_id, "test", "测试", {"text": "原文"}, AnalysisDraft)
     assert len(called) == 2
-    configure(llm={"monthly_token_limit": 101})
+    configure(llm={"daily_token_limit": 101})
     get_settings.cache_clear()
     with pytest.raises(BudgetExceeded):
         llm.complete(run_id, "test2", "另一次请求", {}, AnalysisDraft)

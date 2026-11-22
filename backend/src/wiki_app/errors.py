@@ -13,5 +13,5 @@ class ConfigurationRequired(AppError):
 
 
 class BudgetExceeded(AppError):
-    def __init__(self, message: str = "本月 Token 额度不足，原始资料和已完成结果已保留。"):
+    def __init__(self, message: str = "今日 Token 额度不足，原始资料和已完成结果已保留。"):
         super().__init__(message, "budget_exceeded", 409)

@@ -42,7 +42,7 @@ def command(args: list[str], timeout: float | None = None) -> str:
 def probe(path: Path) -> dict:
     info = json.loads(
         command(
-            ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)]
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_format", "-show_streams", "-of", "json", str(path)]
         )
     )
     duration = float(info.get("format", {}).get("duration") or 0)

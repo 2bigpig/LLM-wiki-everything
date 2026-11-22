@@ -9,6 +9,7 @@ from wiki_app.integrations import llm
 from wiki_app.models import CaptureInsight, ProcessingRun, Record, Source
 from wiki_app.modules.capture.service import history_matches
 from wiki_app.modules.graph.service import valid_evidence
+from wiki_app.modules.model_management.budget import DailyBudgetExceeded
 from wiki_app.modules.model_management.scheduling import ScheduleDeferred, read_policy
 from wiki_app.schemas import InsightDraft
 
@@ -105,7 +106,7 @@ def generate_insight(insight_id):
             stored = session.get(CaptureInsight, insight_id)
             stored.status = "waiting_schedule" if isinstance(exc, ScheduleDeferred) else "waiting_configuration" if isinstance(exc, ConfigurationRequired) else (
                 "budget_exceeded" if isinstance(exc, BudgetExceeded) else "failed")
-            if isinstance(exc, ScheduleDeferred):
+            if isinstance(exc, (ScheduleDeferred, DailyBudgetExceeded)):
                 stored.scheduled_for = exc.scheduled_for
             stored.error = exc.message if isinstance(exc, AppError) else "解释暂时不可用，原始收藏不受影响。"
 

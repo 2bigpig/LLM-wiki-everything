@@ -125,3 +125,24 @@ async def capture(
 def retry_input(record_id: str, input_id: str):
     with db.transaction() as session:
         return run_out(retry_failed(session, record_id, input_id))
+
+
+@router.post("/records/{record_id}/inputs/{input_id}/parts/{part_id}/retry")
+def retry_part(record_id: str, input_id: str, part_id: str):
+    """沿用父来源的版本检查，不能跨收藏读取或重试别人的部分。"""
+    with db.transaction() as session:
+        return run_out(retry_failed(session, record_id, input_id, part_id))
+
+
+@router.get("/capture-browser")
+def browser_state():
+    from wiki_app.integrations.edge_session import connection_state
+
+    return connection_state()
+
+
+@router.post("/capture-browser/check")
+def browser_check():
+    from wiki_app.integrations.edge_session import call_edge
+
+    return call_edge()

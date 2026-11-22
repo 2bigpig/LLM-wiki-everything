@@ -1,5 +1,13 @@
 /** 产品接口类型与统一请求处理；服务端模型密钥始终留在后端。 */
+export interface MediaPreview {
+  origin?: 'platform_cover' | 'page_image' | 'page_screenshot' | 'video_frame' | 'uploaded_image'
+  status?: string; error_code?: string | null; error_message?: string | null
+  id?: string; kind: 'image' | 'video'; label: string; thumbnail_url: string | null
+  attachment_id?: string | null; media_url?: string | null; source_url?: string | null; duration_seconds?: number | null
+}
 export interface RecordItem {
+  preview?: MediaPreview | null
+  preview_status?: 'pending' | 'ready' | 'partial' | 'unavailable' | 'not_applicable'
   id: string; kind: string; title: string; content: string; url: string | null
   notes: string; purpose: string; version: number; status: string; archived: boolean
   coverage: { status?: string; details?: string[]; source_count?: number; wiki_note?: string }
@@ -9,7 +17,8 @@ export interface Source {
   id: string; record_id: string; version: number; text: string; method: string
   record_title: string; stale: boolean; archived: boolean
   locator: { kind?: string; filename?: string; attachment_id?: string; page?: number
-    paragraph?: number; start?: number; end?: number; url?: string; frame?: string }
+    paragraph?: number; table?: number; block?: number; positions?: number[]; image?: number
+    start?: number; end?: number; url?: string; frame?: string; part_key?: string; part_id?: string }
 }
 export interface Attachment { id: string; filename: string; media_type: string; size: number }
 export interface Analysis {
@@ -31,6 +40,7 @@ export interface WikiPage {
   revisions?: { id: string; version: number; actor: string; change_note: string; created_at: string }[]
 }
 export interface RecordDetail extends RecordItem {
+  previews: MediaPreview[]; preview_status: 'pending' | 'ready' | 'partial' | 'unavailable' | 'not_applicable'
   sources: Source[]; analyses: Analysis[]; runs: Run[]; relations: Relation[]
   attachments: Attachment[]; pages: Pick<WikiPage, 'id' | 'title' | 'version' | 'updated_at'>[]
   inputs: CaptureInput[]; history_matches: CaptureHistory[]
@@ -38,10 +48,16 @@ export interface RecordDetail extends RecordItem {
 }
 
 export interface CaptureInput {
+  parts?: CapturePart[]
   id: string; resource_id: string; version: number; kind: string; label: string
   origin: string
   url: string | null; attachment_id: string | null; included: boolean; status: string
   error: string | null; details: string[]; fetched_at: string | null
+}
+export interface CapturePart {
+  id: string; part_key: string; kind: string; label: string; status: string
+  error: string | null; error_code: string | null; details: string[]; fetched_at: string | null
+  metadata: { title?: string; author?: string; published_at?: string }
 }
 export interface CaptureHistory {
   resource_id: string; record_id: string; title: string; created_at: string; archived: boolean
@@ -84,11 +100,27 @@ export interface Reviews {
 export interface Capabilities {
   llm: boolean; llm_model: string; ocr: boolean; asr: boolean; embeddings: boolean
   embedding_model: string; access_token_required: boolean; max_upload_mb: number
-  max_media_minutes: number; monthly_token_limit: number; platforms: string[]; support_note: string
+  max_media_minutes: number; daily_token_limit: number; platforms: string[]; support_note: string
+}
+export interface BudgetStatus {
+  day: string; timezone: string; used_tokens: number; actual_tokens: number; estimated_tokens: number
+  base_limit: number; approved_tokens: number; limit: number; remaining_tokens: number
+  required_tokens: number; blocked: boolean; resets_at: string
 }
 export interface Usage {
   used_tokens: number; limit: number; has_estimates: boolean
   calls: { id: string; stage: string; model: string; status: string; charged_tokens: number; created_at: string }[]
+  daily: BudgetStatus
+  periods: Record<string, { used_tokens: number; actual_tokens: number; estimated_tokens: number }>
+  approvals: { id: string; day: string; timezone: string; additional_tokens: number; reason: string; created_at: string }[]
+}
+export interface TokenActivityValue {
+  used_tokens: number; actual_tokens: number; estimated_tokens: number; call_count: number
+}
+export interface TokenActivityData {
+  start: string; end: string; today: string; timezone: string
+  days: (TokenActivityValue & { date: string })[]
+  prior: TokenActivityValue
 }
 export interface SearchHit {
   id: string; record_id: string; record_title: string; record_kind: string
@@ -142,5 +174,7 @@ export function locationLabel(locator: Source['locator']): string {
   if (locator.start !== undefined) return `${Math.floor(locator.start / 60)}:${String(Math.floor(locator.start % 60)).padStart(2, '0')}`
   if (locator.page) return `第 ${locator.page} 页`
   if (locator.paragraph) return `第 ${locator.paragraph} 段`
+  if (locator.table) return `第 ${locator.table} 个表格`
+  if (locator.positions?.length) return `${locator.filename || '文档图片'} · 内容块 ${locator.positions.slice(0, 3).join('、')}${locator.positions.length > 3 ? ' 等 ' + locator.positions.length + ' 处' : ''}`
   return locator.filename || (locator.kind === 'personal_note' ? '个人备注' : '原始内容')
 }

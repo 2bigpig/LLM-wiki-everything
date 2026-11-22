@@ -134,9 +134,19 @@ class LLM(Section):
     llm_base_url: str
     llm_model: str
     llm_max_output_tokens: Annotated[int, Field(ge=256, le=16000)]
-    monthly_token_limit: Positive
+    daily_token_limit: Positive
+    usage_timezone: str
     max_calls_per_run: Annotated[int, Field(ge=1, le=100)]
     llm_timeout_seconds: Seconds
+
+    @field_validator("usage_timezone")
+    @classmethod
+    def valid_usage_timezone(cls, value):
+        try:
+            ZoneInfo(value)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise ValueError("用量时区必须是有效的 IANA 名称") from None
+        return value
 
 
 class Models(Section):
@@ -320,7 +330,33 @@ class ModelManagement(Section):
     schedule_defaults: LLMScheduleSettings
 
 
+class Preview(Section):
+    thumbnail_width: Annotated[int, Field(ge=160, le=1920)]
+    jpeg_quality: Annotated[int, Field(ge=30, le=95)]
+    browser_enabled: bool
+    browser_executable_path: str
+    browser_timeout_seconds: Seconds
+    browser_concurrency: Annotated[int, Field(ge=1, le=4)]
+    browser_max_transfer_bytes: Annotated[int, Field(ge=1000000, le=200000000)]
+
+
+class Discovery(Section):
+    """主内容发现限额；日常浏览器由用户授权，不启动另一套登录配置。"""
+
+    enabled: bool = True
+    max_media: Annotated[int, Field(ge=1, le=30)] = 10
+    max_images: Annotated[int, Field(ge=1, le=100)] = 20
+    edge_enabled: bool = True
+    edge_timeout_seconds: Seconds = 35
+    edge_connect_timeout_seconds: Seconds = 20
+    edge_ready_timeout_seconds: Seconds = 10
+    edge_interval_seconds: Seconds = 3
+    download_max_bytes: Positive = 524288000
+
+
 class PublicConfig(Section):
+    discovery: Discovery = Field(default_factory=Discovery)
+    preview: Preview
     model_management: ModelManagement
     capture: Capture
     graph: Graph

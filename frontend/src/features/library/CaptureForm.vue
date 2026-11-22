@@ -1,24 +1,26 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRefs, watch } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { api, type CaptureHistory, type Recognition, type RecordItem } from '../../api'
 import { invalidate, notify } from '../../state'
 import Icon from '../../components/Icon.vue'
+import { captureDraft, clearCaptureDraft } from './captureDraft'
 
-const emit = defineEmits<{ close: [] }>()
-const router = useRouter(), dialog = ref<HTMLDialogElement>(), editor = ref<HTMLTextAreaElement>()
-const picker = ref<HTMLInputElement>(), text = ref(''), title = ref(''), notes = ref(''), purpose = ref('auto')
-const files = ref<File[]>([]), excluded = ref<string[]>([]), recognition = ref<Recognition | null>(null)
+const router = useRouter(), editor = ref<HTMLTextAreaElement>()
+const picker = ref<HTMLInputElement>(), recognition = ref<Recognition | null>(null)
+const { text, title, notes, purpose, files, excluded, submissionKey } = toRefs(captureDraft)
 const busy = ref(false), error = ref(''), recognizing = ref(false)
 const includedCount = computed(() => recognition.value?.links.filter(link => !excluded.value.includes(link.url)).length || 0)
 const canSave = computed(() => !!(text.value.trim() || files.value.length) && !busy.value)
-let submissionKey = crypto.randomUUID(), timer: ReturnType<typeof setTimeout> | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
 let controller: AbortController | undefined, sequence = 0
-const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+let saved = false
+// 上传中阻止站内导航，防止响应尚未返回时重复提交同一草稿。
+onBeforeRouteLeave(() => !busy.value || saved)
 
 // 草稿变化代表新的提交意图；相同草稿的网络重试继续使用同一个幂等键。
 watch([text, title, notes, purpose, files, excluded], () => {
-  if (!busy.value) submissionKey = crypto.randomUUID()
+  if (!busy.value) submissionKey.value = crypto.randomUUID()
 }, { flush: 'sync' })
 watch(text, () => { clearTimeout(timer); timer = setTimeout(() => { void recognizeNow() }, 300) })
 
@@ -32,7 +34,8 @@ async function recognizeNow(): Promise<boolean> {
     })
     if (current !== sequence) return false
     recognition.value = result
-    excluded.value = excluded.value.filter(url => result.links.some(link => link.url === url))
+    const remaining = excluded.value.filter(url => result.links.some(link => link.url === url))
+    if (remaining.length !== excluded.value.length) excluded.value = remaining
     return true
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return false
@@ -68,7 +71,6 @@ function paste(event: ClipboardEvent) {
 function toggle(url: string, checked: boolean) {
   excluded.value = checked ? excluded.value.filter(item => item !== url) : [...excluded.value, url]
 }
-function close() { if (!busy.value) emit('close') }
 async function save() {
   if (!canSave.value) return
   error.value = ''; busy.value = true; clearTimeout(timer)
@@ -83,26 +85,23 @@ async function save() {
     for (const [key, value] of Object.entries({ text: text.value, title: title.value,
       notes: notes.value, purpose: purpose.value, excluded_urls: JSON.stringify(excluded.value) })) form.append(key, value)
     const result = await api<RecordItem & { history_matches: CaptureHistory[] }>('/captures', {
-      method: 'POST', body: form, headers: { 'Idempotency-Key': submissionKey },
+      method: 'POST', body: form, headers: { 'Idempotency-Key': submissionKey.value },
     })
     invalidate()
     notify(result.history_matches.length ? '已保存。这份内容你以前也收藏过，可在详情查看当时的记录。' : '已保存，后台会自动读取与整理。')
-    emit('close'); void router.push('/records/' + result.id)
+    saved = true; clearCaptureDraft(); await router.push('/records/' + result.id)
   } catch (e) { error.value = (e as Error).message }
   finally { busy.value = false }
 }
-onMounted(async () => { await nextTick(); dialog.value?.showModal(); editor.value?.focus(); void recognizeNow() })
+onMounted(async () => { await nextTick(); editor.value?.focus(); void recognizeNow() })
 onBeforeUnmount(() => {
-  clearTimeout(timer); controller?.abort(); dialog.value?.close()
-  // 在移除弹窗前恢复触发元素焦点，键盘用户关闭后可以继续操作。
-  if (opener?.isConnected) opener.focus({ preventScroll: true })
+  clearTimeout(timer); controller?.abort()
 })
 </script>
 
 <template>
-  <dialog ref="dialog" class="compose-dialog" @cancel.prevent="close" @click="e => { if (e.target === dialog) close() }">
+  <section class="capture-form paper">
     <form @submit.prevent="save" @dragover.prevent @drop.prevent="drop">
-      <div class="dialog-heading"><div><span class="eyebrow">统一录入</span><h2>记录内容</h2></div><button type="button" class="icon-button" aria-label="关闭" :disabled="busy" @click="close"><Icon name="close" /></button></div>
       <fieldset class="capture-fields" :disabled="busy">
         <label class="field">内容<textarea ref="editor" v-model="text" rows="7" maxlength="200000" placeholder="写下想法，粘贴一个或多个链接，也可以粘贴截图或拖入文件…" @paste="paste" /></label>
         <div class="capture-tools"><button type="button" class="button" @click="picker?.click()"><Icon name="plus" :size="16" />添加附件</button><span class="subtle">{{ recognizing ? '正在识别…' : `已识别 ${includedCount} 个待读链接 · ${files.length} 个附件` }}</span></div>
@@ -115,5 +114,5 @@ onBeforeUnmount(() => {
       <p v-if="error" class="error-message" role="alert">{{ error }}</p>
       <div class="dialog-footer"><span><Icon name="link" :size="16" />原始内容与来源一同保存</span><button class="button primary" :disabled="!canSave"><span v-if="busy" class="spinner" />{{ busy ? '正在保存…' : '保存到知识库' }}<Icon name="arrow" :size="17" /></button></div>
     </form>
-  </dialog>
+  </section>
 </template>

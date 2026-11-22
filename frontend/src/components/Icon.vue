@@ -2,6 +2,7 @@
 defineProps<{ name: string; size?: number }>()
 // 图标保持 SVG 原生描边，组件只负责统一尺寸和可访问性。
 const paths: Record<string, string> = {
+  play: 'M9 5l11 7-11 7z',
   library: 'M4 4h6v16H4zM14 4h6v16h-6zM4 8h6M14 8h6',
   wiki: 'M4 4h6c2 0 2 1 2 2v15c0-2-2-3-4-3H3V4zM12 6c0-2 2-2 4-2h5v14h-5c-2 0-4 1-4 3',
   tasks: 'M9 6h11M9 12h11M9 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2',

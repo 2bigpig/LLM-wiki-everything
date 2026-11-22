@@ -106,3 +106,4 @@ langchain-openai==1.8.3
 pyasn1==0.6.5
 pyasn1-modules==0.4.2
 tiktoken==0.14.0
+playwright==1.65.2

@@ -47,6 +47,9 @@ def queue_run(session: Session, record: Record) -> ProcessingRun:
     from wiki_app.modules.model_management.service import snapshot
 
     snapshot(session, run)
+    from wiki_app.modules.library.previews import request_preview
+
+    request_preview(session, record.id, record.version)
     return run
 
 
@@ -123,12 +126,15 @@ def retry_record(session: Session, record_id: str, fresh: bool = False) -> Proce
     if last and last.status in ACTIVE:
         raise AppError("这条记录正在排队或处理中。", "already_running", 409)
     if last and not fresh and last.status != "completed":
-        from wiki_app.models import CaptureInput
+        from wiki_app.models import CaptureInput, CapturePart
 
         for item in session.scalars(select(CaptureInput).where(
             CaptureInput.record_id == record.id, CaptureInput.version == record.version,
             CaptureInput.status == "failed", CaptureInput.included.is_(True)
         )):
+            for part in session.scalars(select(CapturePart).where(CapturePart.input_id == item.id,
+                    CapturePart.status.in_(("failed", "waiting_browser", "unavailable")))):
+                part.status, part.error, part.error_code = "queued", None, None
             item.status, item.error, item.error_code = "queued", None, None
         last.status, last.error, last.finished_at = "queued", None, None
         record.status = "queued"

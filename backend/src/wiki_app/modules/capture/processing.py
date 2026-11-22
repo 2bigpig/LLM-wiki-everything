@@ -1,4 +1,4 @@
-"""逐来源读取与提交；每个成功片段和来源状态在同一事务写入，支持中断恢复。"""
+"""逐输入、逐内容部分持久化，成功结果与旧引用在重试时保留。"""
 
 from uuid import NAMESPACE_URL, uuid5
 
@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from wiki_app import db
 from wiki_app.errors import AppError, ConfigurationRequired
-from wiki_app.models import Attachment, CaptureInput, Record, Source, new_id, now
+from wiki_app.models import Attachment, CaptureInput, CapturePart, Record, Source, now
 from wiki_app.modules.capture.rules import link_identity
 from wiki_app.modules.capture.service import current_inputs, ensure_inputs, resource_for
 
@@ -19,97 +19,100 @@ def checked_record(session, record_id, version):
 
 
 def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[dict], dict]:
-    """兼容 extract_record 返回协议；持久化每个输入后再继续下一个输入。"""
-    from wiki_app.integrations.extraction import extract_attachment, split_text
-    from wiki_app.integrations.platform_video import is_platform_video, read_platform_video
-    from wiki_app.integrations.web import fetch_html, read_webpage
+    """保持旧extract_record协议，来源清单持久化后逐个消费，等待授权不占消费者。"""
+    from wiki_app.modules.capture.parts import (
+        WAIT_CODES,
+        discover_input,
+        read_content_part,
+        store_parts,
+    )
     from wiki_app.modules.search.service import searchable
 
     with db.transaction() as session:
-        current = checked_record(session, record.id, record.version)
-        inputs = ensure_inputs(session, current)
+        inputs = ensure_inputs(session, checked_record(session, record.id, record.version))
     for item in inputs:
-        if not item.included or item.status in ("succeeded", "failed", "skipped"):
+        if not item.included or item.status in ("succeeded", "failed", "partial", "waiting_browser", "skipped"):
             continue
-        raw, details, downloaded, final_url = [], [], None, item.url
+        credentials = {}
         try:
-            if item.kind == "text":
-                raw = [{"text": part, "method": "user_note" if item.origin == "notes" else "user_text",
-                        "locator": {"kind": "personal_note" if item.origin == "notes" else "original_text"}}
-                       for part in split_text(item.text)]
-            elif item.kind == "url":
-                # 短链接的每次跳转仍走公网校验，不能交给未受控的重定向跟随。
-                from urllib.parse import urlsplit
-
-                if urlsplit(final_url).hostname in ("b23.tv",):
-                    _, final_url = fetch_html(final_url)
-                identity, final_url = link_identity(final_url)
+            with db.SessionLocal() as session:
+                parts = list(session.scalars(select(CapturePart).where(CapturePart.input_id == item.id)))
+            needs_discovery = not parts or any(p.kind in ("discovery", "notice") and p.status == "queued" for p in parts)
+            # 远端音轨重试需重新取得域作用域登录信息；已落本地的ASR/OCR不会再访问Edge。
+            needs_credentials = any(p.kind in ("remote_audio", "remote_image", "remote_subtitle") and p.status == "queued" for p in parts)
+            if needs_discovery or needs_credentials:
+                descriptors, metadata, credentials = discover_input(record, item)
                 with db.transaction() as session:
                     checked_record(session, record.id, record.version)
-                    resource = resource_for(session, "url", identity, final_url, final_url)
                     stored = session.get(CaptureInput, item.id)
-                    stored.resource_id, stored.url = resource.id, final_url
-                    duplicate = session.scalar(select(CaptureInput.id).where(
-                        CaptureInput.record_id == record.id, CaptureInput.version == record.version,
-                        CaptureInput.resource_id == resource.id, CaptureInput.status == "succeeded",
-                        CaptureInput.id != item.id))
-                    if duplicate:
-                        stored.status = "skipped"
-                        stored.details = ["与本次已经读取的来源相同，未重复读取。"]
-                if duplicate:
+                    if item.kind == "url" and metadata.get("url"):
+                        identity, final_url = link_identity(metadata["url"])
+                        stored.resource_id = resource_for(session, "url", identity, final_url, final_url).id
+                        stored.url = final_url
+                        duplicate = session.scalar(select(CaptureInput.id).where(
+                            CaptureInput.record_id == record.id, CaptureInput.version == record.version,
+                            CaptureInput.resource_id == stored.resource_id, CaptureInput.status.in_(("succeeded", "partial")),
+                            CaptureInput.id != item.id))
+                        if duplicate:
+                            stored.status, stored.details = "skipped", ["与本次已读取来源相同，未重复读取。"]
+                            continue
+                    parts = store_parts(session, stored, descriptors, metadata)
+                    keys = {d["key"] for d in descriptors}
+                    fresh = {d["key"]: d for d in descriptors}
+                    for part in parts:
+                        if part.kind in ("discovery", "notice") and part.part_key not in keys:
+                            part.status, part.error, part.error_code = "skipped", None, None
+                        elif part.status == "queued" and part.part_key in fresh:
+                            part.payload = fresh[part.part_key]["payload"]
+            for part in parts:
+                if part.status != "queued":
                     continue
-                if is_platform_video(final_url):
-                    segments, downloaded = read_platform_video(final_url, record.id, record.version)
-                    raw = [{"text": value["text"], "method": "platform_subtitles",
-                            "locator": {"url": final_url, "start": value["start"], "end": value["end"]}}
-                           for value in segments]
-                    if downloaded:
-                        downloaded.id = new_id()
-                        downloaded.derived = True
-                        raw, details = extract_attachment(downloaded)
-                    else:
-                        details.append("复用平台字幕（可能为自动字幕），未分析视频画面；位置对应原片。")
-                else:
-                    web = read_webpage(final_url)
-                    final_url = web["url"]
-                    raw = [{"text": part, "method": "web", "locator": {"url": final_url}}
-                           for part in split_text(web["text"])]
-                    details.append(web["coverage"])
-            else:
-                with db.SessionLocal() as session:
-                    attachment = session.get(Attachment, item.attachment_id)
-                if not attachment:
-                    raise AppError("附件记录不存在。", "read_failed")
-                raw, details = extract_attachment(attachment)
-            raw = [piece for piece in raw if piece["text"].strip()]
-            if not raw:
-                raise AppError("未取得可读的文字或语音，原始内容已保留。", "read_failed")
+                try:
+                    raw, details = read_content_part(record, item, part, credentials)
+                    with db.transaction() as session:
+                        checked_record(session, record.id, record.version)
+                        stored_part = session.get(CapturePart, part.id)
+                        # 来源身份由稳定部分key组成，与下载URL或错误重试次数无关。
+                        origin = "part:" + str(uuid5(NAMESPACE_URL, item.origin + ":" + part.part_key))
+                        for ordinal, piece in enumerate(raw):
+                            sid = str(uuid5(NAMESPACE_URL, f"{record.id}:{record.version}:{origin}:{ordinal}"))
+                            if not session.get(Source, sid):
+                                session.add(Source(id=sid, record_id=record.id, version=record.version,
+                                    input_id=item.id, origin=origin, ordinal=ordinal, text=piece["text"], method=piece["method"],
+                                    locator={**piece["locator"], "part_key": part.part_key, "part_id": part.id},
+                                    search_text=searchable(record.title + " " + piece["text"])))
+                        stored_part.status = "succeeded" if raw else "unavailable"
+                        stored_part.error, stored_part.error_code = None, None
+                        stored_part.details, stored_part.fetched_at = details, now()
+                except Exception as exc:
+                    if isinstance(exc, AppError) and exc.code == "cancelled":
+                        raise
+                    with db.transaction() as session:
+                        checked_record(session, record.id, record.version)
+                        stored_part = session.get(CapturePart, part.id)
+                        stored_part.status = "waiting_browser" if isinstance(exc, AppError) and exc.code in WAIT_CODES else "failed"
+                        stored_part.error = exc.message if isinstance(exc, AppError) else "此部分读取失败，请检查原始资料后重试。"
+                        stored_part.error_code = exc.code if isinstance(exc, AppError) else "read_failed"
+                        stored_part.fetched_at = now()
             with db.transaction() as session:
                 checked_record(session, record.id, record.version)
                 stored = session.get(CaptureInput, item.id)
-                if item.kind == "url":
-                    identity, final_url = link_identity(final_url)
-                    stored.resource_id = resource_for(session, "url", identity, final_url, final_url).id
-                    stored.url = final_url
-                if downloaded:
-                    session.add(downloaded)
-                    session.flush()
-                for ordinal, piece in enumerate(raw):
-                    sid = str(uuid5(NAMESPACE_URL, f"{record.id}:{record.version}:{item.origin}:{ordinal}"))
-                    if not session.get(Source, sid):
-                        session.add(Source(id=sid, record_id=record.id, version=record.version,
-                                           input_id=item.id, origin=item.origin, ordinal=ordinal,
-                                           text=piece["text"], method=piece["method"], locator=piece["locator"],
-                                           search_text=searchable(record.title + " " + piece["text"])))
-                stored.status, stored.error, stored.error_code = "succeeded", None, None
-                stored.details, stored.fetched_at = details, now()
+                parts = list(session.scalars(select(CapturePart).where(CapturePart.input_id == item.id)))
+                good = any(p.status == "succeeded" for p in parts)
+                failed = [p for p in parts if p.status in ("failed", "waiting_browser")]
+                stored.status = "partial" if good and failed else "succeeded" if good else (
+                    "waiting_browser" if any(p.status == "waiting_browser" for p in parts) else "failed" if failed else "unavailable")
+                stored.error = "；".join(f"{p.label}：{p.error}" for p in failed) or None
+                stored.error_code = failed[0].error_code if failed else None
+                stored.details = [detail for p in parts for detail in p.details]
+                stored.fetched_at = now()
         except Exception as exc:
             if isinstance(exc, AppError) and exc.code == "cancelled":
                 raise
             with db.transaction() as session:
                 checked_record(session, record.id, record.version)
                 stored = session.get(CaptureInput, item.id)
-                stored.status = "failed"
+                stored.status = "waiting_browser" if isinstance(exc, AppError) and exc.code in WAIT_CODES else "failed"
                 stored.error = exc.message if isinstance(exc, AppError) else "读取失败，请检查链接或文件后重试。"
                 stored.error_code = exc.code if isinstance(exc, AppError) else "read_failed"
                 stored.fetched_at = now()
@@ -118,15 +121,17 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
         if current.version != record.version or current.archived or current.status == "cancelled":
             raise AppError("记录已更新或停止处理。", "cancelled", 409)
         inputs = current_inputs(session, current)
-        sources = list(session.scalars(select(Source).where(Source.record_id == record.id,
-                                                           Source.version == record.version)))
-    failures = [f"{item.label}：{item.error}" for item in inputs if item.status == "failed"]
+        sources = list(session.scalars(select(Source).where(Source.record_id == record.id, Source.version == record.version)))
+    failures = [f"{item.label}：{item.error}" for item in inputs if item.error]
     details = [detail for item in inputs for detail in item.details] + failures
-    if not sources and any(item.status == "failed" for item in inputs):
-        missing = any(item.error_code == "configuration_required" for item in inputs)
-        raise (ConfigurationRequired if missing else AppError)("；".join(failures))
+    if not sources and any(item.error_code == "configuration_required" for item in inputs):
+        raise ConfigurationRequired("；".join(failures))
+    if not sources and any(item.status == "failed" and item.error_code not in (
+            "no_readable_content", "no_audio") for item in inputs):
+        raise AppError("；".join(failures), "read_failed")
     pieces = [{key: getattr(source, key) for key in ("input_id", "text", "method", "locator", "origin", "ordinal")}
               for source in sources]
-    return pieces, {"status": "saved_only" if not sources else "partial" if failures or details else "complete",
-                    "details": list(dict.fromkeys(details)), "source_count": len(sources),
-                    "wiki_note": "已保留原始输入，未启用可读取来源。" if not sources else ""}
+    return pieces, {"status": "saved_only" if not sources else "partial" if failures else "complete",
+        "details": list(dict.fromkeys(details)), "source_count": len(sources),
+        "wiki_note": "尚未取得可分析文字；原始内容、元数据与预览已保留。" if not sources else "",
+        "reading_version": record.version}

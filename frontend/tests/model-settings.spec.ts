@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('模型连接、JSON 测试、阶段分配和停用在桌面与手机可用', async ({ page }, testInfo) => {
+test('模型连接、JSON 测试、统一默认模型和停用在桌面与手机可用', async ({ page }, testInfo) => {
   await page.goto('/settings')
   await page.locator('.advanced-settings > summary').click()
   await expect(page.getByRole('heading', { name: '向量索引', exact: true })).toHaveCount(0)
@@ -31,11 +31,11 @@ test('模型连接、JSON 测试、阶段分配和停用在桌面与手机可用
   await expect(model).not.toBeVisible()
   await connection.getByRole('button', { name: '测试 JSON', exact: true }).click()
   await expect(connection).toContainText('最近测试：通过')
-  await page.getByLabel('默认模型', { exact: true }).selectOption({ label: name + '-LLM · glm-browser-test' })
-  await page.getByRole('button', { name: '保存用途分配', exact: true }).click()
+  await connection.getByRole('button', { name: '设为默认模型', exact: true }).click()
   await page.reload()
   await page.locator('.advanced-settings > summary').click()
-  await expect(page.getByLabel('默认模型', { exact: true }).locator('option:checked')).toContainText(name)
+  await expect(connection.getByRole('button', { name: '当前默认模型', exact: true })).toBeDisabled()
+  await expect(page.getByRole('heading', { name: '用途分配', exact: true })).toHaveCount(0)
   await connection.getByRole('button', { name: '停用', exact: true }).click()
   await expect(connection).toContainText('已停用')
   expect(await page.locator('body').evaluate(e => e.scrollWidth <= window.innerWidth)).toBe(true)

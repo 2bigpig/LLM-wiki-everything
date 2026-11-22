@@ -9,17 +9,22 @@
 - `paths`：本机资料、日志、便携 FFmpeg 目录及容器内资料和模型缓存目录。本机相对路径基于配置文件所在目录；容器缓存需要位于持久化卷 `/models` 下。
 - `launcher`、`worker`：启动等待、整组退出、健康检查、并发、重试、派发批量和心跳。停止预算须大于 Worker 优雅退出时间，停滞阈值须大于心跳间隔。
 - `containers`：Docker 健康检查的间隔、超时和重试次数。
-- `llm`：OpenAI 兼容接口地址、模型、Token 额度和调用超时；`llm_model` 为空表示尚未配置。SDK 内部自动重试固定关闭，避免预算重复消耗。
+- `llm`：OpenAI 兼容接口地址、模型、每日 Token 额度、用量时区和调用超时；`llm_model` 为空表示尚未配置。SDK 内部自动重试固定关闭，避免预算重复消耗。
 - `models`：服务开关、OCR 检测/识别模型、Whisper 模型与解码选项、推理超时，以及 BGE 批量、文本和序列长度。BGE 继续使用 CPU；OCR/ASR 沿用单卡串行执行。
 - `processing`：上传、时长、分段、PDF、DOCX、图片和视频采样限制。增大资源上限需要评估本机内存和 8GB 显存。
 - `web`：网页读取、浏览器回退、字幕、平台下载、重定向和网络超时。
 - `search`：检索数量、关键词/向量召回、RRF 融合、索引批量、关联候选、Wiki 扫描与上下文限制，以及结果历史数量。
 - `logging`、`tools`：日志级别、轮转、FFmpeg 下载源、OCR 下载源和模型下载等待参数。
 - `capture`：单次自动读取链接与附件数，默认各 10 个；取消读取的链接仍完整保留在原始输入中。上传总大小复用 `processing.max_upload_mb`。
+- `preview`：缩略图最长边、JPEG 质量，以及独立动态预览开关、浏览器路径、超时与并发（默认一）。复用图片像素和网页下载限制。优先使用本机 Chrome/Edge，无需新容器；正文读取的浏览器开关仍单独管理。修改后重启 API/Worker；已有封面需主动重试才重新生成，见 [媒体预览](MEDIA_PREVIEWS.md)。
 - `graph`：节点/边容量（可下调，硬上限 200/500）、默认一跳、最多三跳。不向浏览器加载整库。
 - `review`：启停、时区、每日时间、数量、详情提示数量、近期窗口、旧资料门槛、冷却与暂停天数、Worker 检查间隔及可选深层解释。默认上海 09:00、每天至多 3 条、旧资料至少 14 天、展示后冷却 7 天。关闭 `review_insights_enabled` 可禁用额外解释模型调用，事实提示和每日卡片照常可用。
 
 向量维度固定为 1024，修改模型必须匹配该维度，并重新分析资料重建向量。方案 C 需要执行 0002 数据库迁移，操作见 [统一输入与发现](CAPTURE_DISCOVERY.md)。状态枚举、API 协议、持久化任务名称、提示词、界面样式、依赖版本和测试夹具继续由源码或各自清单维护。
+
+## 复合内容发现
+
+`discovery` 控制链接扩展发现：`enabled`开关、`max_media`默认10、`max_images`默认20；`edge_enabled`与连接/读取超时、采集间隔控制已登录Edge；`download_max_bytes`同时受上传大小上限约束。浏览器采集保持单并发，音轨、OCR和预览不受LLM时段限制。修改后重启API/Worker，已有权重卷无需重建。操作与排错见 [统一内容读取](CONTENT_PROCESSING.md)。
 
 ## 私密配置与旧环境迁移
 
@@ -67,3 +72,5 @@ npm --prefix frontend run dev
 `.env` 新增 `MODEL_CREDENTIAL_KEY`，由 `scripts/prepare-model-settings.ps1` 生成；它是凭据加密主密钥，必须与数据库备份配对保管。`LLM_API_KEY` 仅兼容首次迁移。运行时配置无需重启；主密钥或部署配置变化需重启后端。
 
 Embedding 固定使用项目内置 BGE-M3（1024 维），OCR 使用 PaddleOCR；用户不更换模型。内部向量空间和历史引用继续保留，开发者调整部署时不能混用不兼容的向量。完整说明见 [模型管理](MODEL_MANAGEMENT.md)。
+
+`discovery.edge_connect_timeout_seconds` 默认20秒，给浏览器授权留出时间；`edge_ready_timeout_seconds` 默认10秒，等待社媒主视频地址或匹配详情响应就绪，仍受35秒页面读取预算与助手硬超时限制。不会自动播放或下载浏览器中的文件。

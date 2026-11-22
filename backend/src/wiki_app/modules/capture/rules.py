@@ -20,6 +20,12 @@ def link_identity(value: str) -> tuple[str, str]:
     host = (parts.hostname or "").lower().removeprefix("www.").removeprefix("m.")
     query = parse_qs(parts.query)
     segments = parts.path.strip("/").split("/")
+    if host in ("douyin.com", "iesdouyin.com"):
+        video = query.get("modal_id", [""])[0]
+        if len(segments) > 1 and segments[-2] == "video":
+            video = segments[-1]
+        if video.isdigit():
+            return "douyin:" + video, "https://www.douyin.com/video/" + video
     if host == "youtu.be" and segments[0]:
         return "youtube:" + segments[0], url
     if host == "youtube.com":
@@ -59,7 +65,8 @@ def recognize(text: str) -> dict:
             continue
         seen.add(identity)
         host = urlsplit(url).hostname or ""
-        kind = "video" if identity.startswith(("youtube:", "bilibili:")) or host in ("b23.tv", "youtu.be") else "web"
+        kind = "video" if identity.startswith(("youtube:", "bilibili:", "douyin:")) or host in (
+            "b23.tv", "youtu.be", "v.douyin.com") else "web"
         links.append({"url": url, "kind": kind, "identity": identity})
     body.append(text[end:])
     readable = "".join(body).strip()

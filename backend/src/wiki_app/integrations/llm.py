@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from datetime import datetime, timezone
 from typing import TypeVar
 
 from pydantic import BaseModel
@@ -20,10 +19,6 @@ SYSTEM = """你是个人知识库的资料整理助手。只依据提供的资�
 不确定时保留不确定性，资料无关时返回空关系；原文引用必须逐字来自给定片段。
 使用中文回答，技术名词保留原样。只输出符合提供 JSON Schema 的 JSON 对象。
 """
-
-
-def month_start() -> datetime:
-    return datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def complete(run_id: str, stage: str, instruction: str, payload: dict, schema: type[T]) -> T:

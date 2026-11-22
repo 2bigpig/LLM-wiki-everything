@@ -1,8 +1,13 @@
-"""默认测试使用独立内存库，不连接或清理用户的 PostgreSQL。"""
+"""提供TEST_DATABASE_URL时回归使用随机PostgreSQL schema，不触碰用户业务表。"""
+
+import os
+from uuid import uuid4
 
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from wiki_app import db, models  # noqa: F401
@@ -18,6 +23,8 @@ def configure(monkeypatch, tmp_path):
     raw["paths"].update(data_dir=str(tmp_path), log_dir=str(tmp_path / "logs"))
     raw["models"]["embeddings_enabled"] = False
     raw["llm"]["llm_model"] = ""
+    # 普通回归不能弹出用户Edge授权；授权连接在专门用例中显式注入。
+    raw.setdefault("discovery", {})["edge_enabled"] = False
     monkeypatch.setenv("WIKI_CONFIG_FILE", str(path))
     monkeypatch.setenv("WIKI_RUNTIME", "host")
     monkeypatch.setenv("LLM_API_KEY", "")
@@ -39,12 +46,34 @@ def configure(monkeypatch, tmp_path):
 
 @pytest.fixture
 def environment(monkeypatch, tmp_path, configure):
-    engine = db.build_engine("sqlite+pysqlite:///:memory:")
-    db.Base.metadata.create_all(engine)
+    target = os.environ.get("TEST_DATABASE_URL")
+    admin, schema = None, None
+    if target:
+        admin = db.build_engine(target)
+        schema = "wiki_unit_" + uuid4().hex
+        with admin.begin() as connection:
+            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        parsed = make_url(target)
+        url = parsed.update_query_dict({"options": f"-csearch_path={schema},public"})
+        configure(database={"db_host": parsed.host, "db_port": parsed.port or 5432,
+            "db_user": parsed.username, "db_name": parsed.database, "db_options": f"-csearch_path={schema},public"})
+        monkeypatch.setenv("POSTGRES_PASSWORD", parsed.password or "")
+        get_settings.cache_clear()
+        engine = db.build_engine(url.render_as_string(hide_password=False))
+        with engine.begin() as connection:
+            # 显式schema防止create_all把public中同名表误认为隔离表。
+            db.Base.metadata.create_all(connection.execution_options(schema_translate_map={None: schema}))
+    else:
+        engine = db.build_engine("sqlite+pysqlite:///:memory:")
+        db.Base.metadata.create_all(engine)
     monkeypatch.setattr(db, "engine", engine)
     monkeypatch.setattr(db, "SessionLocal", sessionmaker(engine, expire_on_commit=False))
     yield tmp_path
     engine.dispose()
+    if admin:
+        with admin.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        admin.dispose()
     get_settings.cache_clear()
 
 

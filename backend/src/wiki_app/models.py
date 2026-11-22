@@ -6,6 +6,7 @@ from uuid import uuid4
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -60,6 +61,20 @@ class Attachment(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     # 平台下载的衍生媒体用于定位播放，不再次当作新上传来源识别。
     derived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class RecordPreview(Base):
+    """每个收藏版本独立保存预览；缩略图不是原始附件或新的知识证据。"""
+
+    __tablename__ = "record_previews"
+    __table_args__ = (UniqueConstraint("record_id", "version"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    record_id: Mapped[str] = mapped_column(ForeignKey("records.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    generation_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    items: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Source(Base):
@@ -176,6 +191,25 @@ class ModelCall(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
 
+class TokenBudgetApproval(Base):
+    """当天额度追加记录；请求ID同时作为幂等键，开发期不伪造登录用户身份。"""
+    __tablename__ = "token_budget_approvals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    timezone: Mapped[str] = mapped_column(String(100))
+    additional_tokens: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class TokenBudgetAlert(Base):
+    """持久化日额度警报，API/Worker 重启后仍能显示待人工处理状态。"""
+    __tablename__ = "token_budget_alerts"
+    id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    required_tokens: Mapped[int] = mapped_column(BigInteger)
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class ModelConnection(Base):
     """连接与凭据绑定；更换目标增加 endpoint_version，使旧任务停止而非泄露密钥。"""
 
@@ -281,6 +315,25 @@ class CaptureInput(Base):
     status: Mapped[str] = mapped_column(String(30), default="queued")
     error: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(String(50))
+    details: Mapped[list] = mapped_column(JSON, default=list)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CapturePart(Base):
+    """输入下的可独立重试部分；原始URL与临时凭据不对外序列化。"""
+
+    __tablename__ = "capture_parts"
+    __table_args__ = (UniqueConstraint("input_id", "part_key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    input_id: Mapped[str] = mapped_column(ForeignKey("capture_inputs.id"), index=True)
+    part_key: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(30))
+    label: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(30), default="queued")
+    error: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(String(50))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
     details: Mapped[list] = mapped_column(JSON, default=list)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

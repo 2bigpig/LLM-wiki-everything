@@ -23,7 +23,7 @@ async function seed(request: APIRequestContext) {
   const model = await (await request.post('/api/model-settings/models', { data: {
     connection_id: connection.id, name: '原默认模型', model: 'original-model', kind: 'llm',
   } })).json()
-  await request.put('/api/model-settings/bindings', { data: { bindings: { default: model.id, analyze: model.id } } })
+  await request.put('/api/model-settings/bindings', { data: { bindings: { default: model.id } } })
   return model.id as string
 }
 
@@ -70,7 +70,7 @@ test('首屏字段可见，键盘提交与重复点击只创建一次，刷新�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
 })
 
-test('测试失败保留旧默认，修正后复用对象，启用失败不重复付费测试并保留覆写', async ({ page, request }) => {
+test('测试失败保留旧默认，修正后复用对象，启用失败不重复付费测试并统一默认', async ({ page, request }) => {
   const original = await seed(request)
   await open(page)
   await page.getByRole('button', { name: '更换模型', exact: true }).click()
@@ -100,9 +100,9 @@ test('测试失败保留旧默认，修正后复用对象，启用失败不重�
   await expect(form.getByText('当前默认模型', { exact: true })).toBeVisible()
   expect([connections, models, probes]).toEqual([1, 1, 2])
   const result = await (await request.get('/api/model-settings')).json()
-  expect(result.bindings.analyze).toBe(original)
+  expect(result.bindings.analyze).toBeUndefined()
   expect(result.bindings.default).not.toBe(original)
-  await expect(form).toContainText('部分用途仍使用单独配置')
+  await expect(form).toContainText('统一使用默认模型')
 })
 
 test('保存响应丢失时先核对，不重复创建连接', async ({ page }) => {

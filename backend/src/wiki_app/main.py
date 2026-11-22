@@ -15,17 +15,18 @@ from sqlalchemy.exc import SQLAlchemyError
 from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
-from wiki_app.integrations.llm import month_start
 from wiki_app.logging_config import configure_logging
-from wiki_app.models import ModelCall, ProcessingRun, Record, Relation, WikiPage
+from wiki_app.models import ProcessingRun, Record, Relation, WikiPage
 from wiki_app.modules.capture.router import router as capture_router
 from wiki_app.modules.graph.router import router as graph_router
 from wiki_app.modules.knowledge.router import router as wiki_router
 from wiki_app.modules.library.router import router as library_router
+from wiki_app.modules.model_management import budget
 from wiki_app.modules.model_management.router import router as models_router
+from wiki_app.modules.model_management.schemas import BudgetApprovalInput
 from wiki_app.modules.review.router import router as review_router
 from wiki_app.modules.search.service import retrieve
-from wiki_app.presentation import columns, run_out
+from wiki_app.presentation import run_out
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +146,7 @@ def capabilities():
         "access_token_required": False,  # 兼容旧客户端字段；开发阶段没有临时口令。
         "max_upload_mb": settings.max_upload_mb,
         "max_media_minutes": settings.max_media_minutes,
-        "monthly_token_limit": settings.monthly_token_limit,
+        "daily_token_limit": settings.daily_token_limit,
         "platforms": ["普通网页正文", "直接输入", "本地文件"],
         "support_note": "平台链接需样本验证；图像默认仅 OCR，视频默认音轨转写与采样帧 OCR。",
     }
@@ -154,25 +155,26 @@ def capabilities():
 @api.get("/usage")
 def usage():
     with db.SessionLocal() as session:
-        rows = list(
-            session.scalars(
-                select(ModelCall)
-                .where(ModelCall.created_at >= month_start())
-                .order_by(ModelCall.created_at.desc())
-            )
-        )
-        return {
-            "used_tokens": sum(row.charged_tokens for row in rows),
-            "limit": get_settings().monthly_token_limit,
-            "has_estimates": any(row.input_tokens is None and row.charged_tokens > 0 for row in rows),
-            "calls": [
-                columns(
-                    row,
-                    "id run_id stage model status charged_tokens input_tokens output_tokens duration_seconds created_at connection_id revision_id operation",
-                )
-                for row in rows[:get_settings().usage_calls_limit]
-            ],
-        }
+        return budget.view(session)
+
+
+@api.get("/usage/status")
+def budget_status():
+    with db.SessionLocal() as session:
+        return budget.status(session)
+
+
+@api.get("/usage/activity")
+def token_activity():
+    with db.SessionLocal() as session:
+        return budget.activity(session)
+
+
+@api.post("/usage/approvals")
+def approve_budget(data: BudgetApprovalInput):
+    with db.transaction() as session:
+        budget.approve(session, data)
+    return usage()
 
 
 @api.get("/runs")

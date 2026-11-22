@@ -140,7 +140,7 @@ def save_model(session, data, identifier=None):
 def revision_config(session, revision_id):
     revision = session.get(ModelRevision, revision_id) if revision_id else None
     if not revision:
-        raise ConfigurationRequired("未配置该用途的模型，请在设置中分配模型。")
+        raise ConfigurationRequired("未配置默认模型，请在设置中接入并启用模型。")
     model = session.get(ManagedModel, revision.model_id)
     connection = session.get(ModelConnection, revision.config["connection_id"])
     if not model.enabled or not connection or not connection.enabled:
@@ -154,29 +154,25 @@ def snapshot(session, run):
     if run.model_snapshot is None:
         config_lock(session)
         prefs = preferences(session)
-        values = {}
-        for stage in STAGES:
-            identifier = prefs.bindings.get(stage) or prefs.bindings.get("default")
-            model = session.get(ManagedModel, identifier) if identifier else None
-            values[stage] = model.revision_id if model and model.enabled else None
-        # 未配置的阶段保持空值，但首次配置后允许恢复原来等待配置的任务。
-        run.model_snapshot = values
+        identifier = prefs.bindings.get("default")
+        model = session.get(ManagedModel, identifier) if identifier else None
+        # 所有阶段冻结同一默认修订，历史覆写仍留在库中，但不再用于新任务。
+        run.model_snapshot = dict.fromkeys(STAGES, model.revision_id if model and model.enabled else None)
     return run.model_snapshot
 
 
 def resolve_run(session, run_id, stage):
     run = session.get(ProcessingRun, run_id)
     values = snapshot(session, run)
-    stage = "analyze" if stage.startswith("analyze") else stage
-    identifier = values.get(stage) or (values.get("default") if stage not in STAGES else None)
+    identifier = values.get("default")
     if not identifier:
-        # 只补原来为空的用途，已执行阶段和其他已固定的修订不随首次配置而改变。
+        # 未配置时可首次补配；旧任务也统一使用冻结的默认修订，不再读取阶段覆写。
         prefs = preferences(session)
-        model_id = prefs.bindings.get(stage) or prefs.bindings.get("default")
+        model_id = prefs.bindings.get("default")
         model = session.get(ManagedModel, model_id) if model_id else None
         identifier = model.revision_id if model and model.enabled else None
         if identifier:
-            run.model_snapshot = {**values, stage: identifier}
+            run.model_snapshot = dict.fromkeys(STAGES, identifier)
     return revision_config(session, identifier)
 
 
@@ -198,7 +194,7 @@ def overview(session):
             "probes": [{"kind": p.kind, "succeeded": p.succeeded, "detail": p.detail,
                         "duration_seconds": p.duration_seconds, "created_at": p.created_at} for p in probes]})
     return {"connections": [connection_out(c) for c in session.scalars(select(ModelConnection))],
-            "models": models, "bindings": prefs.bindings, "active_space_id": prefs.active_space_id}
+            "models": models, "bindings": {"default": prefs.bindings.get("default")}, "active_space_id": prefs.active_space_id}
 
 
 def public_status(session):

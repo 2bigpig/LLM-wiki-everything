@@ -1,7 +1,9 @@
 """管理接口边界校验：拒绝隐藏字段、未知协议和可能泄密的地址。"""
 
+from datetime import date
 from typing import Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
@@ -61,7 +63,23 @@ class BindingsInput(Input):
     def stages(cls, value):
         if set(value) - set(STAGES):
             raise ValueError("未知用途")
-        return value
+        if any(identifier for stage, identifier in value.items() if stage != "default"):
+            raise ValueError("暂不支持阶段分配，请统一设置默认模型")
+        return {"default": value.get("default")}
+
+
+class BudgetApprovalInput(Input):
+    id: UUID
+    day: date
+    additional_tokens: int = Field(strict=True, ge=1, le=1000000000000)
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def nonblank_reason(cls, value):
+        if not value.strip():
+            raise ValueError("请填写审批原因")
+        return value.strip()
 
 
 class ProbeInput(Input):

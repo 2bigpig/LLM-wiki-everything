@@ -296,13 +296,14 @@ def test_prepare_only_generates_encryption_key(environment, configure, monkeypat
 def test_empty_stage_backfill_keeps_existing_revision(management):
     client = management
     _, first, _ = add_model(client, model="first")
-    client.put("/api/model-settings/bindings", json={"bindings": {"analyze": first["id"]}})
+    assert client.put("/api/model-settings/bindings", json={"bindings": {"analyze": first["id"]}}).status_code == 422
+    client.put("/api/model-settings/bindings", json={"bindings": {"default": first["id"]}})
     record = client.post("/api/records", json={"content": "补配模型"}).json()
     run = client.get('/api/records/' + record['id']).json()['runs'][0]['id']
     _, second, _ = add_model(client, model="second")
     client.put("/api/model-settings/bindings", json={"bindings": {"default": second["id"]}})
     with db.transaction() as session:
-        assert service.resolve_run(session, run, "wiki")["model"] == "second"
+        assert service.resolve_run(session, run, "wiki")["model"] == "first"
         assert service.resolve_run(session, run, "analyze")["model"] == "first"
 
 
@@ -336,7 +337,7 @@ def test_public_preset_rejects_secret_fields(configure):
 
 
 def test_local_bge_remains_available_when_cloud_budget_exhausted(environment, monkeypatch, configure):
-    configure(llm={"monthly_token_limit": 1})
+    configure(llm={"daily_token_limit": 1})
     with db.transaction() as session:
         service.preferences(session)
         space = session.scalar(select(EmbeddingSpace))

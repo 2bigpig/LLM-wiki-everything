@@ -26,7 +26,6 @@ const current = computed(() => props.data.models.find(m => m.id === props.data.b
 const currentConnection = computed(() => props.data.connections.find(c => c.id === current.value?.connection_id))
 const currentValid = computed(() => current.value?.enabled && currentConnection.value?.enabled && current.value.endpoint_version === currentConnection.value.endpoint_version)
 const currentProbe = computed(() => current.value?.probes.find(p => p.kind === 'json'))
-const hasOverrides = computed(() => Object.entries(props.data.bindings).some(([name, id]) => name !== 'default' && id))
 const showForm = computed(() => editing.value || !current.value)
 const connectionName = computed(() => `${selected.value?.name || '模型'} ${draftTag.value}`)
 
@@ -132,7 +131,7 @@ async function submit() {
     if (!checked?.enabled || !checkedConnection?.enabled || checked.revision_id !== testedRevision.value || checkedConnection.endpoint_version !== testedEndpoint.value) {
       testedRevision.value = ''; throw new Error('配置在测试期间已变更或停用，请检查后重新测试。')
     }
-    await api('/model-settings/bindings', { method: 'PUT', body: JSON.stringify({ bindings: { ...latest.bindings, default: modelId.value } }) })
+    await api('/model-settings/bindings', { method: 'PUT', body: JSON.stringify({ bindings: { default: modelId.value } }) })
     stage.value = 4; key.value = ''; editing.value = false; emit('changed'); invalidate(); notify('模型已通过 JSON 测试，已设为默认模型。')
   } catch (e) { handleError(e); emit('changed') }
   finally { busy.value = false }
@@ -168,7 +167,7 @@ onBeforeUnmount(() => { key.value = '' })
       <ol v-if="stage >= 0" class="setup-steps" aria-live="polite"><li v-for="(step, index) in steps" :key="step" :class="{ done: index < stage, active: index === stage }">{{ index < stage ? '✓' : index + 1 }} {{ step }}</li></ol>
       <p v-if="!data.credential_ready" class="error-panel">请先运行 <code>scripts/prepare-model-settings.ps1</code> 准备模型主密钥，重启后端后刷新。</p>
     </form>
-    <p v-if="hasOverrides" class="override-note">部分用途仍使用单独配置，可在高级设置调整</p>
+    <p class="subtle model-scope">分析、关联、Wiki 和深层回顾统一使用默认模型；自动重试保留原任务的默认修订。</p>
   </section>
 </template>
 
@@ -178,5 +177,6 @@ fieldset { min-width:0; border:0; padding:0; margin:0; }.quick-fields { display:
 .address-summary { display:flex; gap:12px; align-items:baseline; margin-bottom:20px; font-size:13px; color:var(--muted); }.address-summary span { overflow-wrap:anywhere; min-width:0; }.address-summary button { flex-shrink:0; }.address-field { max-width:680px; }
 .quick-actions { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }.quick-actions .subtle { font-size:12px; }.setup-steps { list-style:none; display:flex; gap:16px; flex-wrap:wrap; padding:16px 0 0; margin:0; color:var(--muted); font-size:12px; }.setup-steps .active { color:var(--accent); }.setup-steps .done { color:var(--secondary); }
 .connected-summary h2 { margin:8px 0; overflow-wrap:anywhere; }.connected-summary p { margin:0; }.connected-summary > p { flex-basis:100%; }.override-note { color:var(--secondary); font-size:13px; margin:20px 0 0; padding-top:16px; border-top:1px solid var(--line); }
+.model-scope { margin:16px 0 0; font-size:12px; }
 @media(max-width:600px) { .quick-setup { padding:20px; }.quick-heading { margin-bottom:16px; }.quick-heading .subtle { display:none; }.quick-fields { grid-template-columns:1fr; gap:0; }.quick-actions .subtle { flex-basis:100%; }.setup-steps { gap:8px 16px; } }
 </style>

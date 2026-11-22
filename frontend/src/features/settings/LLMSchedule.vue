@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue'
 import { api } from '../../api'
 import { invalidate, notify } from '../../state'
+import TimePicker from '../../components/TimePicker.vue'
 interface Policy { enabled: boolean; start: string; end: string; timezone: string; end_policy: 'finish_batch' | 'wait_next_window' }
 interface Schedule { policy: Policy; open_now: boolean; next_window_at: string }
 const policy = ref<Policy | null>(null), saved = ref<Schedule | null>(null), error = ref(''), busy = ref(false)
@@ -11,7 +12,18 @@ async function load() {
   catch (e) { error.value = (e as Error).message }
 }
 async function save() {
-  if (busy.value) return
+  if (busy.value || !policy.value || !saved.value) return
+  // 手输支持中文冒号；关闭调度时丢弃隐藏字段中的非法草稿，避免无法关闭。
+  for (const field of ['start', 'end'] as const) {
+    const normalized = policy.value[field].trim().replace('：', ':')
+    if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(normalized)) {
+      if (policy.value.enabled) { error.value = '请输入有效时间（00:00–23:59）。'; return }
+      policy.value[field] = saved.value.policy[field]
+    } else policy.value[field] = normalized
+  }
+  if (policy.value.enabled && policy.value.start === policy.value.end) {
+    error.value = '开始和结束时间不能相同；全天执行请关闭调度。'; return
+  }
   busy.value = true; error.value = ''
   try {
     saved.value = await api<Schedule>('/model-settings/schedule', { method: 'PUT', body: JSON.stringify(policy.value) })
@@ -32,7 +44,8 @@ onMounted(load)
     <form v-if="policy" @submit.prevent="save">
       <fieldset :disabled="busy"><label class="schedule-toggle"><input v-model="policy.enabled" type="checkbox" />按每日优惠时段运行</label>
         <template v-if="policy.enabled">
-          <div class="schedule-fields"><label class="field">开始时间<input v-model="policy.start" type="time" required /></label><label class="field">结束时间<input v-model="policy.end" type="time" required /></label><label class="field">时区<input v-model="policy.timezone" required list="schedule-zones" placeholder="Asia/Shanghai" /></label></div>
+          <div class="schedule-fields"><TimePicker v-model="policy.start" label="开始时间" :disabled="busy" /><TimePicker v-model="policy.end" label="结束时间" :disabled="busy" /><label class="field">时区<input v-model="policy.timezone" required list="schedule-zones" placeholder="Asia/Shanghai" /></label></div>
+          <p class="subtle">点击时钟滚动选择小时、分钟，也可直接输入；使用 24 小时制（00:00–23:59）。</p>
           <datalist id="schedule-zones"><option value="Asia/Shanghai" /><option value="UTC" /></datalist>
           <label class="field">结束时的处理方式<select v-model="policy.end_policy" aria-label="结束时的处理方式"><option value="finish_batch">本批全部完成（默认）</option><option value="wait_next_window">时段外等待</option></select></label>
           <p class="subtle">{{ policy.end_policy === 'finish_batch' ? '时段内进入本批的任务会继续完成；结束后新提交的任务等待下次。' : '结束后不再发起新请求；在途请求正常完成，剩余步骤等待下次。' }} 支持跨午夜，以所填时区为准。</p>

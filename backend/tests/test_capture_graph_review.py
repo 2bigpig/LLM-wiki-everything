@@ -82,8 +82,7 @@ def test_mixed_upload_exclusion_and_raw_input(client, monkeypatch):
     assert len(detail["attachments"]) == 1
     assert len([item for item in detail["inputs"] if item["kind"] == "url"]) == 2
     urls = []
-    monkeypatch.setattr(web, "read_webpage", lambda url: urls.append(url) or {
-        "text": "Rerank 网页原文。", "url": url, "coverage": "只读取网页正文。"})
+    monkeypatch.setattr(web, "fetch_html", lambda url: urls.append(url) or ("<article>Rerank 网页原文。</article>", url))
     detail = execute(client, detail["id"])
     assert urls == ["https://example.com/one"]
     assert any(item["status"] == "skipped" for item in detail["inputs"])
@@ -97,9 +96,9 @@ def test_partial_failure_retry_preserves_old_ids_and_successful_sources(client, 
         calls.append(url)
         if url.endswith("bad") and not working:
             raise AppError("示例网页暂时不可用。", "fetch_failed")
-        return {"text": "Rerank 网页的真实原文。", "url": url, "coverage": "网页正文。"}
+        return "<article>Rerank 网页的真实原文。</article>", url
 
-    monkeypatch.setattr(web, "read_webpage", read)
+    monkeypatch.setattr(web, "fetch_html", read)
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     record = submit(client, "https://example.com/good\nhttps://example.com/bad")
     detail = execute(client, record["id"])
@@ -118,7 +117,7 @@ def test_partial_failure_retry_preserves_old_ids_and_successful_sources(client, 
 
 
 def test_all_urls_failed_does_not_analyze_url_string(client, monkeypatch):
-    monkeypatch.setattr(web, "read_webpage", lambda url: (_ for _ in ()).throw(AppError("读取失败。")))
+    monkeypatch.setattr(web, "fetch_html", lambda url: (_ for _ in ()).throw(AppError("读取失败。")))
     monkeypatch.setattr(graph.llm, "complete", lambda *a: pytest.fail("URL 字符串不是已读网页"))
     record = submit(client, "https://example.com/no")
     detail = execute(client, record["id"])
@@ -183,7 +182,7 @@ def test_mixed_topics_do_not_spread_to_unsupported_resources(client, monkeypatch
 
 
 def test_identical_web_evidence_not_counted_multiple_times(client, monkeypatch):
-    monkeypatch.setattr(web, "read_webpage", lambda url: {"text": "Rerank shared source", "url": url, "coverage": ""})
+    monkeypatch.setattr(web, "fetch_html", lambda url: ("<article>Rerank shared source</article>", url))
     for _ in range(3):
         record = submit(client, "https://example.com/same")
         execute(client, record["id"])
@@ -272,7 +271,7 @@ def test_review_and_graph_development_access_ignores_legacy_token(client, monkey
 
 
 def test_insight_needs_two_expressions_and_budget_failure_is_independent(client, monkeypatch):
-    monkeypatch.setattr(web, "read_webpage", lambda url: {"text": "Rerank 视频参考原文。", "url": url, "coverage": ""})
+    monkeypatch.setattr(web, "fetch_html", lambda url: ("<article>Rerank 视频参考原文。</article>", url))
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     first = submit(client, "去年为准备面试学习。 https://example.com/shared")
     execute(client, first["id"])
@@ -322,7 +321,7 @@ def test_topic_support_and_feedback_survive_reread(client, monkeypatch):
 
 @pytest.mark.parametrize("fabricate", [False, True])
 def test_insight_requires_two_verifiable_personal_quotes(client, monkeypatch, fabricate):
-    monkeypatch.setattr(web, "read_webpage", lambda url: {"text": "Rerank 视频观点", "url": url, "coverage": ""})
+    monkeypatch.setattr(web, "fetch_html", lambda url: ("<article>Rerank 视频观点</article>", url))
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     first = submit(client, "https://example.com/insight", notes="过去我准备面试。")
     execute(client, first["id"])
@@ -351,10 +350,11 @@ def test_insight_requires_two_verifiable_personal_quotes(client, monkeypatch, fa
 
 
 def test_repeated_video_without_personal_expression_does_not_explain(client, monkeypatch):
-    from wiki_app.integrations import platform_video
+    from wiki_app.modules.capture import parts
 
-    monkeypatch.setattr(platform_video, "read_platform_video", lambda *a: (
-        [{"text": "Rerank 视频作者的看法", "start": 0, "end": 10}], None))
+    monkeypatch.setattr(web, "fetch_html", lambda url: ("<html></html>", url))
+    monkeypatch.setattr(parts, "read_content_part", lambda *a: ([
+        {"text": "Rerank 视频作者的看法", "method": "asr", "locator": {"start": 0, "end": 10}}], []))
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     for _ in range(2):
         saved = submit(client, "https://youtu.be/no-notes")
@@ -446,12 +446,14 @@ def test_graph_truncation_filters_and_stale_evidence(client, configure, monkeypa
 
 
 def test_short_alias_reads_once_and_cancel_does_not_commit_sources(client, monkeypatch):
-    from wiki_app.integrations import platform_video
+    from wiki_app.modules.capture import parts
 
     calls = []
     monkeypatch.setattr(web, "fetch_html", lambda url: ("", "https://www.bilibili.com/video/BVcapture"))
-    monkeypatch.setattr(platform_video, "read_platform_video", lambda url, *a: (
-        calls.append(url) or [{"text": "Rerank 字幕原文", "start": 0, "end": 10}], None))
+    def read_part(record, item, part, credentials):
+        calls.append(part.payload["url"])
+        return [{"text": "Rerank 转写原文", "method": "asr", "locator": {"start": 0, "end": 10}}], []
+    monkeypatch.setattr(parts, "read_content_part", read_part)
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     saved = submit(client, "https://b23.tv/capture https://www.bilibili.com/video/BVcapture")
     detail = execute(client, saved["id"])
@@ -460,9 +462,9 @@ def test_short_alias_reads_once_and_cancel_does_not_commit_sources(client, monke
     def cancel(url):
         with db.transaction() as session:
             session.get(Record, other["id"]).status = "cancelled"
-        return {"text": "读取期间取消", "url": url, "coverage": ""}
+        return "<article>读取期间取消</article>", url
 
-    monkeypatch.setattr(web, "read_webpage", cancel)
+    monkeypatch.setattr(web, "fetch_html", cancel)
     other = submit(client, "https://example.com/cancel")
     detail = execute(client, other["id"])
     assert not detail["sources"]

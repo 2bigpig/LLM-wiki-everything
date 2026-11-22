@@ -81,6 +81,17 @@ worker:
   worker_shutdown_seconds: 20
   worker_heartbeat_seconds: 10
   worker_stalled_seconds: 90
+# 媒体缩略图只用于展示，不参与 OCR 或 LLM 分析。
+preview:
+  thumbnail_width: 640
+  jpeg_quality: 85
+  # 仅静态封面不足时启动浏览器；优先复用本机 Chrome/Edge，无需模型服务。
+  browser_enabled: true
+  browser_executable_path: ''
+  browser_timeout_seconds: 35
+  browser_concurrency: 1
+  # 单个浏览器连接的传输上限；最终封面仍受 web_max_bytes/图片像素上限约束。
+  browser_max_transfer_bytes: 40000000
 # 管理页的初始预设；选择、模型参数和密钥在数据库管理，不反写公共 YAML。
 model_management:
   # 首次调度默认关闭；启用后到结束时间默认继续完成已进入本批的任务。
@@ -118,7 +129,9 @@ llm:
   llm_base_url: https://api.openai.com/v1
   llm_model: ''
   llm_max_output_tokens: 2400
-  monthly_token_limit: 1000000
+  # 按北京时间每日分配；人工追加仅当天有效，次日恢复基础额度。
+  daily_token_limit: 100000000
+  usage_timezone: Asia/Shanghai
   max_calls_per_run: 20
   llm_timeout_seconds: 180
 models:
@@ -202,3 +215,18 @@ tools:
   model_download_timeout_seconds: 120
   model_download_workers: 2
   ffmpeg_download_timeout_seconds: 300
+
+# 一个页面允许同时读取正文、音轨和图片；不会递归采集推荐、评论或外链。
+discovery:
+  enabled: true
+  max_media: 10
+  max_images: 20
+  # 连接你现有的已登录Edge，需在浏览器内手动开启并确认授权。
+  edge_enabled: true
+  edge_timeout_seconds: 35
+  edge_connect_timeout_seconds: 20
+  # 等待主内容或音视频地址就绪，不以固定短暂延时判定页面为空。
+  edge_ready_timeout_seconds: 10
+  edge_interval_seconds: 3
+  # 同时受max_upload_mb约束；媒体清单与分片经过受控公网出口。
+  download_max_bytes: 524288000
