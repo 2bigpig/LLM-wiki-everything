@@ -44,6 +44,24 @@ def invoke(config, reservation, **kwargs):
         "result": {"ok": True}, "usage": {"input_tokens": reservation, "output_tokens": 0}}, **kwargs)
 
 
+def test_long_run_can_exceed_twenty_calls_but_daily_budget_still_blocks(daily):
+    """长资料允许超过旧次数上限；缓存不重复计费，下一次请求仍受日预算限制。"""
+    client, config, _ = daily
+    record = client.post('/api/records', json={"content": "需要多组分析的长资料"}).json()
+    run_id = client.get('/api/records/' + record['id']).json()['runs'][0]['id']
+    for index in range(30):
+        assert invoke(config, 3, run_id=run_id, stage=f'analyze:{index}',
+                      request_hash=f'group-{index}') == {"ok": True}
+    # 同一任务恢复时复用已成功的组，不增加调用或用量。
+    invoke(config, 3, run_id=run_id, stage='analyze:29', request_hash='group-29')
+    assert client.get('/api/usage').json()['used_tokens'] == 90
+    with pytest.raises(budget.DailyBudgetExceeded):
+        invoke(config, 11, run_id=run_id, stage='analyze:merge', request_hash='merge')
+    assert client.get('/api/usage/status').json()['blocked']
+    with db.SessionLocal() as session:
+        assert session.scalar(select(func.count()).select_from(ModelCall).where(ModelCall.run_id == run_id)) == 30
+
+
 def test_daily_pause_approval_idempotency_and_next_day(daily, monkeypatch):
     client, config, clock = daily
     invoke(config, 80)

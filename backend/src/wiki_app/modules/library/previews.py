@@ -18,7 +18,7 @@ from wiki_app.config import get_settings
 from wiki_app.errors import AppError
 from wiki_app.integrations import link_preview, media, platform_video, web
 from wiki_app.integrations.storage import storage_path
-from wiki_app.models import Attachment, CaptureInput, Record, RecordPreview, Source
+from wiki_app.models import Attachment, CaptureInput, Record, RecordPreview, Source, now
 
 logger = logging.getLogger(__name__)
 GENERATION_REVISION = 2
@@ -170,6 +170,8 @@ def generate(identifier):
         stored.generation_revision = GENERATION_REVISION
         current = session.get(Record, record.id)
         if current.version == row.version and not current.archived:
+            # 预览完成也是资料更新，让已打开的图谱自动取得画面。
+            current.updated_at = now()
             from wiki_app.modules.capture.rules import link_identity
             from wiki_app.modules.capture.service import resource_for
 

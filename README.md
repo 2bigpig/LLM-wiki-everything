@@ -66,9 +66,9 @@ Windows GPU 容器使用已告知的 Docker Desktop WSL2 后端，无需在 Ubun
 
 - PostgreSQL + pgvector：`127.0.0.1:5432`。当前复用本机已有的 PostgreSQL 16.14 镜像。
 - OCR：`http://127.0.0.1:8101`，PaddleOCR 3.7.0 / PaddleX 3.7.2 / Paddle GPU 3.2.2，配套使用 `PP-OCRv6_small_det` 与 `PP-OCRv6_small_rec`。这是基础文字识别，不包含双栏阅读顺序恢复；单独升级与回退见 [配置说明](docs/CONFIGURATION.md#ocr-单服务升级与回退)。
-- ASR：`http://127.0.0.1:8102`，faster-whisper 1.2.1 / PyAV 16.1.0 / Whisper medium，`int8_float16`。
+- ASR：`http://127.0.0.1:8102`，sherpa-onnx 2.0.3 / SenseVoiceSmall INT8 / Silero VAD / FFmpeg，CPU 4线程。
 - BGE-M3：`http://127.0.0.1:8103`，独立 CPU 容器，生成 1024 维向量。本地后端不需要安装 Torch 或 sentence-transformers。
-- OCR/ASR 通过 PostgreSQL 会话锁串行使用单卡，每次任务结束后子进程退出，释放显存。
+- OCR 通过 PostgreSQL 会话锁使用单卡；ASR 在独立 CPU 槽位串行运行，不等待 GPU。每次任务完成后模型子进程退出并释放资源。
 
 公共 YAML 已配置本地服务端口，地址由统一加载器派生：
 
@@ -94,7 +94,7 @@ BGE 第一次编码时加载模型，`/healthz` 的 `model_loaded=false` 仅表�
 powershell -ExecutionPolicy Bypass -File .\scripts\prepare-models.ps1 -SkipBuild -IncludeEmbeddings
 ```
 
-没有镜像时去掉 `-SkipBuild`。Silero VAD 随 ASR 镜像安装。已有模型卷和镜像会复用，原 `llm-wiki-backend` 镜像不再参与启动流程。
+没有镜像时去掉 `-SkipBuild`。SenseVoice 与 Silero VAD 由同一准备入口下载、校验 SHA-256 并加载，固定修订和解码参数在 `config.yaml`。运行中的转写不联网下载。原 medium 缓存继续保留在 ASR 卷中，详见[ASR说明](docs/ASR.md)。
 
 2026-11-19 的 RTX 4060 8GB 样本验证：OCR 正确识别两行中英文并返回位置框；Whisper medium 中文转写及时间戳通过；BGE-M3 离线 CPU 生成 1024 维向量通过。基础样本不代表个人长视频、复杂文档的质量和性能已全面验收。
 
@@ -123,7 +123,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\prepare-models.ps1 -SkipBuild
 - DOCX：段落、表格与嵌入图片OCR；重复嵌图只识别一次并保留各位置，不分析公式和批注。
 - 音频：语音转写与原始时间位置；首版不自动确认说话人身份。
 - 视频：统一音轨转写，保留原媒体时间戳；暂不分析视频画面。封面抽帧仍独立保留。
-- 平台视频/音频链接：yt-dlp优先获取音频，不能独立获取时下载必要媒体，再由Whisper转写。明确提供的字幕作为独立辅助来源。部分读取失败可单独重试，失败时可上传本地素材。
+- 平台视频/音频链接：yt-dlp优先获取音频，不能独立获取时下载必要媒体，再由SenseVoice转写。明确提供的字幕作为独立辅助来源。部分读取失败可单独重试，失败时可上传本地素材。
 
 “重新分析”复用已读取的证据；“重新读取原件”创建新的来源版本。旧引用保留并标记是否过期。归档属于可恢复操作，不执行永久删除。
 
@@ -146,7 +146,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-services.ps1 logs --fol
 
 - 响应头 `X-Request-ID` 对应 API 日志的 `request_id`，不记录鉴权头、查询参数或用户正文。
 - 页面任务 ID 对应 Worker 的 `run_id`；`stage` 指明 extract/analyze/relate/wiki，方便定位最后执行阶段。
-- OCR/ASR 客户端与容器使用相同 `request_id`，记录文件键、等待 GPU、耗时和子进程退出信息。
+- OCR/ASR客户端与容器使用相同 `request_id`，记录文件键、等待推理槽位、耗时和子进程退出信息；ASR日志另含解码/VAD时间。
 - “共享文件不存在”：核对 YAML 的 `paths.data_dir` 和容器挂载，不能传 Windows 绝对路径作为 `storage_key`。
 - 连接失败：先运行 `powershell -ExecutionPolicy Bypass -File .\scripts\start-services.ps1 ps`，再检查对应服务的 `/healthz`。
 - 修改 YAML 后重启后端和前端；涉及模型参数时用 `start-services.ps1 up --force-recreate ocr asr bge` 重新创建模型容器。涉及端口、挂载时重新运行默认服务脚本。只修改推理源码时同样可使用 force-recreate。

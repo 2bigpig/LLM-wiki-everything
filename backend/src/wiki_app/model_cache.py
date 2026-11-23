@@ -23,16 +23,15 @@ def prepare(kind: str) -> dict:
                 "paddleocr": version("paddleocr"), "paddlex": version("paddlex"), "paddle": paddle.__version__,
                 "loaded": engine is not None}
     if kind == "asr":
-        from faster_whisper.vad import get_vad_model
-
+        from wiki_app.asr import prepare_assets
         from wiki_app.inference_task import create_asr_model
 
+        weights = prepare_assets()
         model = create_asr_model()
-        vad = get_vad_model()
         return {"kind": kind, "model": get_settings().asr_model,
-                "cache": settings.asr_cache_dir, "device": str(model.model.device),
-                "compute_type": str(model.model.compute_type),
-                "faster_whisper": version("faster-whisper"), "vad_loaded": vad is not None}
+                "cache": settings.asr_cache_dir, "device": "cpu", "compute_type": "int8",
+                "sherpa_onnx": version("sherpa-onnx"), "vad_loaded": model.vad is not None,
+                "weights": weights}
     # 后端只做 HTTP 联通验证；权重下载/加载由 bge 容器 --prepare 完成。
     from wiki_app.modules.search.service import embed
 

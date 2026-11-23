@@ -1,4 +1,4 @@
-"""平台元数据与旧读取入口；正文统一优先获取音轨并交给Whisper。"""
+"""平台元数据与旧读取入口；正文统一优先获取音轨并交给本地SenseVoice。"""
 
 import hashlib
 import html

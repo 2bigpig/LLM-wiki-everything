@@ -130,7 +130,7 @@ def file_parts(attachment: Attachment) -> list[dict]:
 
 
 def read_part(kind: str, payload: dict) -> tuple[list[dict], list[str]]:
-    """模型只处理本地文件；ASR直接用PyAV解码，保留原媒体时间，不裁剪后重置。"""
+    """模型只处理本地文件；ASR用FFmpeg解码，保留原媒体时间，不裁剪后重置。"""
     settings = get_settings()
     locator, pieces = dict(payload.get("locator", {})), []
 

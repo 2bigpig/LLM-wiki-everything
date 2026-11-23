@@ -1,4 +1,4 @@
-"""宿主机处理媒体，通过回环端口调用模型；GPU 锁由模型容器持有。"""
+"""宿主机经回环端口调用模型；OCR使用GPU，ASR在独立CPU槽位运行。"""
 
 import json
 import logging
@@ -68,7 +68,7 @@ def inference(kind: str, key: str) -> dict:
     request_id, started = uuid4().hex, time.monotonic()
     logger.info("推理请求 request_id=%s kind=%s storage_key=%s", request_id, kind, key)
     try:
-        # GPU 锁由推理服务持有，客户端断开后仍能保护正在运行的模型子进程。
+        # 推理服务持有对应的GPU/CPU槽位，客户端断开不会提前释放资源。
         with httpx.Client(timeout=httpx.Timeout(settings.inference_client_timeout_seconds,
                                               connect=settings.model_connect_timeout_seconds),
                           trust_env=False) as client:

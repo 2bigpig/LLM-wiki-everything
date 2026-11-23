@@ -10,7 +10,7 @@
 - `launcher`、`worker`：启动等待、整组退出、健康检查、并发、重试、派发批量和心跳。停止预算须大于 Worker 优雅退出时间，停滞阈值须大于心跳间隔。
 - `containers`：Docker 健康检查的间隔、超时和重试次数。
 - `llm`：OpenAI 兼容接口地址、模型、每日 Token 额度、用量时区和调用超时；`llm_model` 为空表示尚未配置。SDK 内部自动重试固定关闭，避免预算重复消耗。
-- `models`：服务开关、OCR 检测/识别模型、Whisper 模型与解码选项、推理超时，以及 BGE 批量、文本和序列长度。BGE 继续使用 CPU；OCR/ASR 沿用单卡串行执行。
+- `models`：服务开关、OCR检测/识别模型、SenseVoice/Silero权重URL与SHA、CPU线程、语言/ITN、VAD阈值/分段/余量、推理超时，以及BGE批量和序列长度。ASR与BGE使用CPU，只有OCR等待GPU锁；详见[ASR说明](ASR.md)。
 - `processing`：上传、时长、分段、PDF、DOCX、图片和视频采样限制。增大资源上限需要评估本机内存和 8GB 显存。
 - `web`：网页读取、浏览器回退、字幕、平台下载、重定向和网络超时。
 - `search`：检索数量、关键词/向量召回、RRF 融合、索引批量、关联候选、Wiki 扫描与上下文限制，以及结果历史数量。

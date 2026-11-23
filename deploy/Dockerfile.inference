@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir nvidia-cublas-cu12==12.6.4.1 nvidia-cudnn-cu12==9
 WORKDIR /app
 COPY backend/ /app/
 COPY config.yaml /app/config.yaml
-ARG INFERENCE_KIND=asr
+ARG INFERENCE_KIND=ocr
 ENV WIKI_CONFIG_FILE=/app/config.yaml WIKI_RUNTIME=$INFERENCE_KIND INFERENCE_KIND=$INFERENCE_KIND
 # OCR依赖含较大的OpenCV包；缓存下载并放宽网络读取等待，避免超时后从头下载。
 RUN --mount=type=cache,target=/root/.cache/pip \
@@ -22,9 +22,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
       # PaddleX 3.7 仍固定 PyYAML 6.0.2；OCR版本由pyproject的ocr扩展统一锁定。\
       sed 's/^PyYAML==.*/PyYAML==6.0.2/' constraints.txt > /tmp/constraints-ocr.txt \
       && pip install --timeout 120 -c /tmp/constraints-ocr.txt '.[ocr]'; \
-    else \
-      # faster-whisper 1.2.1 的 metadata_errors 参数需要兼容的 PyAV。\
-      pip install --no-cache-dir -c constraints.txt '.[asr]' av==16.1.0; fi
+    else echo 'ASR请使用独立的Dockerfile.asr CPU镜像' >&2; exit 1; fi
 # 大包单独成层并保留 pip 下载缓存，避免后续构建失败后重下。
 RUN --mount=type=cache,target=/root/.cache/pip \
     if [ "$INFERENCE_KIND" = "ocr" ]; then \

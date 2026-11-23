@@ -2,11 +2,11 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, type BudgetStatus, type Capabilities } from './api'
-import { notifications, notify, refreshVersion } from './state'
+import { graphRevision, notifications, notify, refreshVersion } from './state'
 import Icon from './components/Icon.vue'
 
 const route = useRoute(), router = useRouter()
-const overview = ref({ records: 0, pages: 0, relations: 0, pending: 0 })
+const overview = ref({ records: 0, pages: 0, relations: 0, pending: 0, graph_revision: '' })
 const capabilities = ref<Capabilities | null>(null)
 const tokenBudget = ref<BudgetStatus | null>(null)
 const search = ref(''), searchInput = ref<HTMLInputElement>()
@@ -26,6 +26,7 @@ async function load() {
   try {
     const [stats, caps] = await Promise.all([api<typeof overview.value>('/overview'), api<Capabilities>('/capabilities')])
     overview.value = stats; capabilities.value = caps
+    graphRevision.value = stats.graph_revision || ''
     try {
       const value = await api<BudgetStatus>('/usage/status')
       if (value.blocked && !tokenBudget.value?.blocked) notify('今日 Token 额度不足，LLM 已暂停，请到设置页审批处理。', true)

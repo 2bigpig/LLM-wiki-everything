@@ -47,5 +47,8 @@ def topic_feedback(link_id: str, data: InsightFeedback):
             raise AppError("关系来源已经更新，请刷新后核对。", "version_conflict", 409)
         if link.source_ids and not valid_evidence(session, [{"source_id": sid} for sid in link.source_ids]):
             raise AppError("关系证据已经失效。", "version_conflict", 409)
-        link.feedback = data.feedback
+        if link.feedback != data.feedback:
+            link.feedback = data.feedback
+            # 反馈会改变图谱呈现，更新收藏时间戳供公共状态检查发现修订。
+            record.updated_at = datetime.now(timezone.utc)
         return {"id": link.id, "feedback": link.feedback}

@@ -4,6 +4,15 @@ import type { Core } from 'cytoscape'
 // 只在测试中读取Cytoscape绑定的实例，生产代码不暴露调试入口。
 type GraphElement = HTMLElement & { _cyreg: { cy: Core } }
 
+async function snapshot(page: Page) {
+  await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
+  return page.locator('.graph-canvas').evaluate(el => {
+    const cy = (el as GraphElement)._cyreg.cy
+    return { nodes: cy.nodes().map(node => ({ id: node.id(), ...node.position() })).sort((a, b) => a.id.localeCompare(b.id)),
+      zoom: cy.zoom(), pan: cy.pan() }
+  })
+}
+
 async function seed(page: Page, suffix: string) {
   const url = 'https://youtu.be/graph-c-' + suffix
   const saved = []
@@ -140,4 +149,63 @@ test('详情旧响应隔离、失败重试与320px布局', async ({ page }, info
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   await expect(page.getByLabel('开始日期', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+})
+
+test('F5与页面返回恢复节点位置、拖动结果及视角', async ({ page }, info) => {
+  await seed(page, 'persistent-' + info.project.name)
+  await page.goto('/graph')
+  await page.getByRole('button', { name: '图形', exact: true }).click()
+  await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
+  await expect.poll(() => page.locator('.graph-canvas').evaluate(el => (el as GraphElement)._cyreg.cy.nodes().length)).toBeGreaterThan(0)
+  await page.locator('.graph-canvas').evaluate(el => {
+    const cy = (el as GraphElement)._cyreg.cy, node = cy.nodes().first()
+    node.position({ x: node.position('x') + 70, y: node.position('y') + 55 }); node.emit('dragfree')
+    cy.zoom(1.07); cy.pan({ x: 67, y: 43 })
+  })
+  const before = await snapshot(page)
+  await page.reload()
+  await page.getByRole('button', { name: '图形', exact: true }).click()
+  await expect.poll(() => snapshot(page)).toEqual(before)
+  // 使用实际导航切换Vue路由，覆盖组件卸载/重建，区别于单纯重新请求数据。
+  for (const name of ['我的收藏', '知识图谱']) {
+    const menu = page.getByRole('button', { name: '打开导航', exact: true })
+    if (await menu.isVisible()) await menu.click()
+    await page.getByRole('link', { name, exact: true }).click()
+  }
+  await page.getByRole('button', { name: '图形', exact: true }).click()
+  await expect.poll(() => snapshot(page)).toEqual(before)
+  const cache = await page.evaluate(() => JSON.parse(localStorage.getItem('everything.graph.layout.v1') || '{}'))
+  expect(Object.keys(cache).sort()).toEqual(['positions', 'views'])
+})
+
+test('资料新增归档自动同步，无变化时不重复读取图谱', async ({ page }, info) => {
+  await seed(page, 'automatic-' + info.project.name)
+  await page.clock.install()
+  const requests: string[] = []
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/graph') requests.push(request.url()) })
+  await page.goto('/graph')
+  await page.getByRole('button', { name: '图形', exact: true }).click()
+  await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
+  await expect.poll(() => page.locator('.graph-canvas').evaluate(el => (el as GraphElement)._cyreg.cy.nodes().length)).toBeGreaterThan(0)
+  async function checkStatus() {
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/overview')
+    await page.clock.runFor(6500); await response
+    await expect(page.locator('.graph-main')).toHaveAttribute('aria-busy', 'false')
+  }
+  await checkStatus()
+  const count = requests.length, before = await snapshot(page)
+  await checkStatus()
+  expect(requests).toHaveLength(count)
+  const response = await page.request.post('/api/captures', { multipart: { text: 'Rerank 自动同步 ' + info.project.name } })
+  const added = await response.json()
+  await expect.poll(async () => (await (await page.request.get('/api/records/' + added.id)).json()).status, { timeout: 15000 }).toBe('completed')
+  await checkStatus()
+  await expect.poll(() => page.locator('.graph-canvas').evaluate((el, id) => (el as GraphElement)._cyreg.cy.getElementById('record:' + id).length, added.id)).toBe(1)
+  const expanded = await snapshot(page)
+  for (const node of before.nodes) expect(expanded.nodes.find(item => item.id === node.id)).toEqual(node)
+  expect(expanded.pan).toEqual(before.pan); expect(expanded.zoom).toBe(before.zoom)
+  await page.request.post('/api/records/' + added.id + '/archive')
+  await checkStatus()
+  await expect.poll(() => page.locator('.graph-canvas').evaluate((el, id) => (el as GraphElement)._cyreg.cy.getElementById('record:' + id).length, added.id)).toBe(0)
+  expect((await snapshot(page)).pan).toEqual(before.pan)
 })

@@ -1,6 +1,7 @@
 """图谱详情只读验收：使用TEST_DATABASE_URL的隔离schema，不联网或调用LLM。"""
 
 import io
+from datetime import timedelta
 
 from PIL import Image
 from sqlalchemy import func, select
@@ -10,7 +11,7 @@ from test_workflow import fake_complete
 
 from wiki_app import db
 from wiki_app.integrations.storage import storage_path
-from wiki_app.models import RecordPreview, Source
+from wiki_app.models import Record, RecordPreview, Source, now
 from wiki_app.modules.library import previews
 from wiki_app.modules.processing import graph
 
@@ -109,3 +110,48 @@ def test_historical_preview_version_and_other_resource_cannot_leak(client):
     detail = resource_detail(client, broken["resource_id"])
     assert detail["preview"] is None and detail["preview_status"] == "unavailable"
     assert len(detail["previews"]) == 1 and detail["previews"][0]["label"] == "broken.png"
+
+
+def test_overview_graph_revision_tracks_changes_but_not_reads(client):
+    def revision():
+        response = client.get("/api/overview")
+        assert response.status_code == 200
+        return response.json()["graph_revision"]
+
+    empty = revision()
+    assert revision() == empty
+    record = capture(client, [("revision.png", picture("blue"))])
+    saved = revision()
+    assert saved != empty and revision() == saved
+    generate_for(record["id"])
+    ready = revision()
+    assert ready != saved
+    resource_detail(client, record["inputs"][0]["resource_id"])
+    assert revision() == ready
+    client.post("/api/records/" + record["id"] + "/archive")
+    assert revision() != ready
+
+
+def test_topic_feedback_updates_revision_only_when_value_changes(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    saved = client.post("/api/captures", data={"text": "Rerank 图谱反馈。"}).json()
+    execute(client, saved["id"])
+    edge = next(edge for edge in client.get("/api/graph?hops=2").json()["edges"] if edge["kind"] == "topic")
+    before = client.get("/api/overview").json()["graph_revision"]
+    path = "/api/graph/topics/" + edge["reference_id"]
+    assert client.patch(path, json={"feedback": "accepted"}).status_code == 200
+    after = client.get("/api/overview").json()["graph_revision"]
+    assert after != before
+    assert client.patch(path, json={"feedback": "accepted"}).status_code == 200
+    assert client.get("/api/overview").json()["graph_revision"] == after
+
+
+def test_revision_detects_updates_below_the_latest_timestamp(client):
+    first = client.post("/api/captures", data={"text": "较早记录"}).json()
+    second = client.post("/api/captures", data={"text": "较晚记录"}).json()
+    with db.transaction() as session:
+        session.get(Record, second["id"]).updated_at = now() + timedelta(days=1)
+    before = client.get("/api/overview").json()["graph_revision"]
+    with db.transaction() as session:
+        session.get(Record, first["id"]).title = "原记录已更新"
+    assert client.get("/api/overview").json()["graph_revision"] != before

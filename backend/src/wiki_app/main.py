@@ -3,6 +3,7 @@
 import logging
 import time
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI, Query, Request
@@ -112,7 +113,7 @@ def health():
 @api.get("/overview")
 def overview():
     with db.SessionLocal() as session:
-        return {
+        stats = {
             "records": session.scalar(
                 select(func.count()).select_from(Record).where(Record.archived.is_(False))
             ),
@@ -126,6 +127,15 @@ def overview():
                 .where(ProcessingRun.status.in_(("queued", "running", "waiting_schedule")))
             ),
         }
+        # 复用侧栏已有状态检查；只有资料修订变化才通知图谱读取增量数据。
+        def revisions(model):
+            # 汇总全部修订时间，避免只取MAX漏掉并发事务中较早开始、较晚提交的更新。
+            stamp = (func.extract("epoch", model.updated_at) if session.get_bind().dialect.name == "postgresql"
+                     else func.julianday(model.updated_at))
+            return tuple(session.execute(select(func.count(model.id), func.sum(stamp))).one())
+
+        revision = (stats["records"], stats["pages"], stats["relations"], revisions(Record), revisions(WikiPage))
+        return {**stats, "graph_revision": sha256(repr(revision).encode()).hexdigest()}
 
 
 @api.get("/capabilities")

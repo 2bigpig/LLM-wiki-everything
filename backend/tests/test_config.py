@@ -165,19 +165,16 @@ def test_migration_write_failure_restores_files(configure, monkeypatch):
 
 
 def test_chunking_and_model_constructors_use_config(configure, monkeypatch):
-    configure(processing={"chunk_chars": 7}, models={"asr_model": "small", "asr_beam_size": 2,
-              "asr_vad_filter": False, "ocr_detection_model": "det-test", "ocr_recognition_model": "rec-test"})
+    configure(processing={"chunk_chars": 7}, models={"ocr_detection_model": "det-test", "ocr_recognition_model": "rec-test"})
     assert [len(part) for part in split_text("x" * 20)] == [7, 7, 6]
-    whisper = MagicMock()
-    whisper.return_value.transcribe.return_value = ([], SimpleNamespace(language="zh"))
+    asr = MagicMock()
     paddle = MagicMock()
-    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=whisper))
+    monkeypatch.setitem(sys.modules, "wiki_app.asr", SimpleNamespace(SenseVoiceASR=asr))
     monkeypatch.setitem(sys.modules, "paddleocr", SimpleNamespace(PaddleOCR=paddle))
     create_asr_model()
-    assert whisper.call_args.args == ("small",)
+    asr.assert_called_once_with()
     transcribe("input.wav")
-    assert whisper.return_value.transcribe.call_args.kwargs["beam_size"] == 2
-    assert whisper.return_value.transcribe.call_args.kwargs["vad_filter"] is False
+    asr.return_value.transcribe.assert_called_once_with(get_settings().data_dir / "input.wav")
     create_ocr_engine()
     assert paddle.call_args.kwargs["text_detection_model_name"] == "det-test"
     assert paddle.call_args.kwargs["text_recognition_model_name"] == "rec-test"

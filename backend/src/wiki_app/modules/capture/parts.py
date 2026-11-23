@@ -129,7 +129,7 @@ def read_content_part(record, item, part, credentials):
             if content_discovery.valid_text(s["text"]) and 0 <= s["start"] <= s["end"]]
         if not raw:
             raise AppError("字幕未取得有效文字，音轨转写单独处理。", "no_readable_content")
-        return raw, ["辅助字幕独立保存，未替代Whisper音轨转写。"]
+        return raw, ["辅助字幕独立保存，未替代音轨转写。"]
     if part.kind == "remote_audio":
         from wiki_app.integrations.media_download import download_media
 

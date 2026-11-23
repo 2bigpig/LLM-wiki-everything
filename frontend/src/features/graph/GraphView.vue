@@ -3,9 +3,10 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import cytoscape, { type Core, type NodeSingular, type StylesheetJson } from 'cytoscape'
 import { api, type GraphData, type GraphDetail, type GraphEdge, type GraphNode, type Source, relationLabels } from '../../api'
-import { notify, refreshVersion } from '../../state'
+import { graphRevision, notify } from '../../state'
 import Icon from '../../components/Icon.vue'
 import GraphInspector from './GraphInspector.vue'
+import { readLayout, saveLayout } from './layout'
 
 const route = useRoute(), router = useRouter(), canvas = ref<HTMLDivElement>(), drawer = ref<HTMLDialogElement>()
 const data = ref<GraphData | null>(null), detail = ref<GraphDetail | null>(null)
@@ -19,6 +20,20 @@ const kindLabels: Record<string, string> = { record: '收藏事件', resource: '
 const filterCount = computed(() => Number(!!since.value) + Number(!!until.value) + Number(archived.value) + Number(kinds.value.length !== 4))
 let graph: Core | undefined, observer: ResizeObserver | undefined, controller: AbortController | undefined
 let detailController: AbortController | undefined, initialLayout = false, returnFocus: HTMLElement | null = null
+const savedLayout = readLayout()
+let layoutTimer: ReturnType<typeof setTimeout> | undefined
+
+function layoutKey() {
+  return JSON.stringify([q.value.trim(), focus.value, hops.value, since.value, until.value,
+    archived.value, [...kinds.value].sort(), wide.value ? 'desktop' : 'compact'])
+}
+function persistLayout() {
+  if (graph && initialLayout && graph.nodes().length) saveLayout(savedLayout, graph, layoutKey())
+}
+function scheduleLayoutSave() {
+  clearTimeout(layoutTimer)
+  layoutTimer = setTimeout(persistLayout, 250)
+}
 
 async function load() {
   controller?.abort()
@@ -98,16 +113,17 @@ function draw() {
     graph.on('tap', event => { if (event.target === graph) clearSelection() })
     graph.on('mouseover', 'node', event => highlight(event.target.id()))
     graph.on('mouseout', 'node', () => highlight())
+    graph.on('dragfree pan zoom', scheduleLayoutSave)
   }
   const ids = new Set([...data.value.nodes, ...data.value.edges].map(item => item.id))
-  const existing = new Set(graph.nodes().map(node => node.id()))
+  const existing = new Set([...graph.nodes().map(node => node.id()), ...Object.keys(savedLayout.positions)])
   // 只修改节点/边的集合差异；已有坐标和用户的缩放平移不会被刷新重置。
   graph.batch(() => {
     graph!.elements().filter(item => !ids.has(item.id())).remove()
     for (const node of data.value!.nodes) {
       const current = graph!.getElementById(node.id)
       if (current.length) current.data(node)
-      else graph!.add({ group: 'nodes', data: { ...node, size: 12 } })
+      else graph!.add({ group: 'nodes', data: { ...node, size: 12 }, position: savedLayout.positions[node.id] })
     }
     for (const edge of data.value!.edges) {
       const value = { ...edge, title: relationLabels[edge.label] || edge.label,
@@ -125,7 +141,17 @@ function draw() {
       node.position({ x: anchor.x + Math.cos(angle) * radius, y: anchor.y + Math.sin(angle) * radius })
     })
   })
-  if (!initialLayout && mode.value === 'graph' && graph.nodes().length) relayout()
+  if (!initialLayout && mode.value === 'graph' && graph.nodes().length) {
+    if (graph.nodes().map(node => node.id()).some(id => !!savedLayout.positions[id])) {
+      initialLayout = true; graph.resize()
+      const view = savedLayout.views[layoutKey()]
+      // 窗口尺寸相近时精确恢复视角，换屏幕尺寸则只适应画布，节点坐标不动。
+      if (view && Math.abs(view.width - graph.width()) < 32 && Math.abs(view.height - graph.height()) < 32) {
+        graph.zoom(view.zoom); graph.pan(view.pan)
+      } else fitGraph()
+    } else relayout()
+  }
+  persistLayout()
   highlight()
 }
 function relayout() {
@@ -136,6 +162,7 @@ function relayout() {
     padding: 48, nodeDimensionsIncludeLabels: false, nodeRepulsion: () => 11000,
     idealEdgeLength: () => 64, edgeElasticity: () => 100, componentSpacing: 100 }).run()
   initialLayout = true; fitGraph()
+  persistLayout()
 }
 function fitGraph() {
   if (!graph?.nodes().length) return
@@ -206,15 +233,18 @@ function search() { focus.value = ''; filtersOpen.value = false; void load() }
 function label(id: string) { return data.value?.nodes.find(node => node.id === id)?.label || id }
 function screenChanged() { wide.value = wideScreen.matches; void syncDrawer() }
 watch(mode, async () => { await nextTick(); graph?.resize(); if (!initialLayout) draw() })
-watch(refreshVersion, load)
+watch(graphRevision, () => { if (data.value) void load() })
 watch(() => route.query.focus, value => { focus.value = String(value || ''); void load() })
 onMounted(() => {
   void load(); wideScreen.addEventListener('change', screenChanged)
+  window.addEventListener('pagehide', persistLayout)
   observer = new ResizeObserver(() => { graph?.resize() })
   if (canvas.value) observer.observe(canvas.value)
 })
 onUnmounted(() => {
+  clearTimeout(layoutTimer); persistLayout()
   controller?.abort(); detailController?.abort(); observer?.disconnect(); graph?.destroy()
+  window.removeEventListener('pagehide', persistLayout)
   wideScreen.removeEventListener('change', screenChanged); drawer.value?.close()
 })
 </script>

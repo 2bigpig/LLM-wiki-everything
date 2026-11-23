@@ -18,20 +18,18 @@ def download(kind: str) -> dict:
         os.setgid(10001)
         os.setuid(10001)
     settings = get_settings()
+    if kind == "asr":
+        from wiki_app.asr import prepare_assets
+
+        return {"model": settings.asr_model, "cache": settings.asr_cache_dir,
+                "weights": prepare_assets()}
     os.environ["HF_HOME"] = settings.hf_cache_dir
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     from huggingface_hub import HfApi, snapshot_download
 
-    if kind == "asr":
-        # 使用 faster-whisper 自己的别名映射，避免下载和推理选择不同仓库。
-        from faster_whisper.utils import download_model
-
-        snapshot = Path(download_model(settings.asr_model, cache_dir=settings.asr_cache_dir))
-        repo = settings.asr_model
-    else:
-        repo = settings.embedding_model
-        snapshot = None
+    repo = settings.embedding_model
+    snapshot = None
     cache = str(Path(settings.hf_cache_dir) / "hub")
     if snapshot is None:
         info = HfApi().model_info(repo, token=False)

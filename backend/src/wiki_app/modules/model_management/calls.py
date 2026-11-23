@@ -3,11 +3,10 @@
 import time
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from wiki_app import db
-from wiki_app.config import get_settings
-from wiki_app.errors import AppError, BudgetExceeded
+from wiki_app.errors import AppError
 from wiki_app.models import ModelCall, ModelConnection, ProcessingRun, Record
 
 from . import budget, runtime
@@ -15,7 +14,6 @@ from .service import decrypt, revision_config
 
 
 def execute(config, operation, reservation, callback, *, run_id=None, stage="", request_hash="", validate=None):
-    settings = get_settings()
     with db.transaction() as session:
         budget.lock(session)
         current = budget.now()
@@ -33,10 +31,7 @@ def execute(config, operation, reservation, callback, *, run_id=None, stage="", 
                 from .scheduling import authorize
 
                 authorize(session, run, stage)
-            count = session.scalar(select(func.count()).select_from(ModelCall).where(
-                ModelCall.run_id == run_id, ModelCall.operation == "llm"))
-            if operation == "llm" and count >= settings.max_calls_per_run:
-                raise BudgetExceeded("本次整理达到模型调用上限，请调整配置后重试。")
+        # 长资料的分组调用不按次数截断，每次远程请求仍需预留当天 Token 额度。
         allowed = budget.admit(session, reservation, current)
         if allowed:
             connection = session.get(ModelConnection, config["connection_id"])

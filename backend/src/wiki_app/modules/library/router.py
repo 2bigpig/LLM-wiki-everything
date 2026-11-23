@@ -21,6 +21,7 @@ from wiki_app.models import (
     Relation,
     Source,
     WikiPage,
+    now,
 )
 from wiki_app.modules.capture.service import current_inputs, history_matches, input_out
 from wiki_app.modules.graph.service import valid_evidence
@@ -314,5 +315,7 @@ def relation_feedback(relation_id: str, data: RelationFeedback):
         relation = session.get(Relation, relation_id)
         if not relation:
             raise AppError("联系不存在。", "not_found", 404)
-        relation.feedback = data.feedback
+        if relation.feedback != data.feedback:
+            relation.feedback = data.feedback
+            session.get(Record, relation.record_id).updated_at = now()
         return {"id": relation.id, "feedback": relation.feedback}

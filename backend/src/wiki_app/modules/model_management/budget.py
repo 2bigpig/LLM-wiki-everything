@@ -88,7 +88,7 @@ def admit(session, reservation, current):
 
 
 def resume_waiting(session, current=None):
-    """scheduled_for 标记日预算等待；调用次数保护等其他失败不自动放行。"""
+    """仅恢复带次日等待标记的日预算任务，其他失败仍由原有重试入口处理。"""
     runs = list(session.scalars(select(ProcessingRun).where(
         ProcessingRun.status == "budget_exceeded", ProcessingRun.scheduled_for.is_not(None))))
     insights = list(session.scalars(select(CaptureInsight).where(

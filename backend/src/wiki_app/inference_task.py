@@ -9,34 +9,15 @@ from wiki_app.integrations.storage import storage_path
 
 
 def create_asr_model():
-    """下载和推理共用构造参数，确保使用同一个 Docker 卷缓存。"""
-    from faster_whisper import WhisperModel
+    """复用已准备的CPU INT8缓存；每次任务退出后释放模型内存。"""
+    from wiki_app.asr import SenseVoiceASR
 
-    settings = get_settings()
-    return WhisperModel(
-        settings.asr_model,
-        device=settings.inference_device,
-        compute_type=settings.asr_compute_type,
-        download_root=settings.asr_cache_dir,
-    )
+    return SenseVoiceASR()
 
 
 def transcribe(key: str) -> dict:
-    settings = get_settings()
     model = create_asr_model()
-    segments, info = model.transcribe(
-        str(storage_path(key)), vad_filter=settings.asr_vad_filter, beam_size=settings.asr_beam_size,
-        condition_on_previous_text=settings.asr_condition_on_previous_text,
-    )
-    return {
-        "segments": [
-            {"text": item.text.strip(), "start": item.start, "end": item.end, "speaker": None}
-            for item in segments
-            if item.text.strip()
-        ],
-        "language": info.language,
-        "model": settings.asr_model,
-    }
+    return model.transcribe(storage_path(key))
 
 
 def create_ocr_engine():

@@ -39,20 +39,16 @@ services:
     restart: unless-stopped
   asr:
     image: llm-wiki-asr:latest
+    # Docker内置init回收超时进程组留下的孤儿进程，不增加应用服务。
+    init: true
     build:
       context: .
-      dockerfile: deploy/Dockerfile.inference
-      args:
-        INFERENCE_KIND: asr
+      dockerfile: deploy/Dockerfile.asr
     environment:
       WIKI_CONFIG_FILE: /app/config.yaml
       WIKI_RUNTIME: asr
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请配置数据库密码}
       INFERENCE_KIND: asr
       PYTHONPATH: /app/src
-      HF_HOME: ${WIKI_HF_CACHE}
-      HF_HUB_DOWNLOAD_TIMEOUT: ${WIKI_DOWNLOAD_TIMEOUT}
-      HF_HUB_ETAG_TIMEOUT: ${WIKI_DOWNLOAD_TIMEOUT}
     ports:
       - "${WIKI_BIND_HOST}:${WIKI_ASR_PORT}:${WIKI_MODEL_PORT}"
     volumes:
@@ -63,16 +59,6 @@ services:
       - ${WIKI_CONFIG_SOURCE}:/app/config.yaml:ro
       - ./backend/src:/app/src:ro
       - asr-models:/models
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-    depends_on:
-      postgres:
-        condition: service_healthy
     restart: unless-stopped
 volumes:
   ocr-models:

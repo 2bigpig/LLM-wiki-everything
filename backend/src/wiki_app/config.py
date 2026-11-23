@@ -136,7 +136,6 @@ class LLM(Section):
     llm_max_output_tokens: Annotated[int, Field(ge=256, le=16000)]
     daily_token_limit: Positive
     usage_timezone: str
-    max_calls_per_run: Annotated[int, Field(ge=1, le=100)]
     llm_timeout_seconds: Seconds
 
     @field_validator("usage_timezone")
@@ -163,10 +162,22 @@ class Models(Section):
     ocr_doc_unwarping: bool
     ocr_textline_orientation: bool
     asr_model: str
-    asr_compute_type: str
-    asr_beam_size: Positive
-    asr_vad_filter: bool
-    asr_condition_on_previous_text: bool
+    asr_model_url: str
+    asr_model_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+    asr_tokens_url: str
+    asr_tokens_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+    asr_vad_url: str
+    asr_vad_sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+    asr_threads: Annotated[int, Field(ge=1, le=32)]
+    asr_vad_threads: Annotated[int, Field(ge=1, le=8)]
+    asr_language: Literal["auto", "zh", "en", "ja", "ko", "yue"]
+    asr_use_itn: bool
+    asr_vad_threshold: Annotated[float, Field(gt=0, lt=1)]
+    asr_min_speech_seconds: Seconds
+    asr_min_silence_seconds: Seconds
+    asr_max_speech_seconds: Annotated[float, Field(ge=1, le=30)]
+    asr_padding_before_seconds: Annotated[float, Field(ge=0, le=1)]
+    asr_padding_after_seconds: Annotated[float, Field(ge=0, le=1)]
     embedding_model: str
     embedding_device: Literal["cpu"]
     embedding_batch_size: Positive
@@ -389,6 +400,8 @@ class PublicConfig(Section):
              "models.inference_client_timeout_seconds 必须大于 models.inference_timeout_seconds"),
             (self.search.index_batch_size <= self.models.embedding_max_batch,
              "search.index_batch_size 不得超过 models.embedding_max_batch"),
+            (self.models.asr_min_speech_seconds <= self.models.asr_max_speech_seconds,
+             "models.asr_min_speech_seconds 不得超过 models.asr_max_speech_seconds"),
         ]
         for valid, message in checks:
             if not valid:

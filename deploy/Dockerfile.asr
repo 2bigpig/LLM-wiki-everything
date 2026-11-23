@@ -1,0 +1,21 @@
+# CPU转写独立轻量镜像；不安装业务依赖、CUDA、PyTorch或旧Whisper。
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ARG PIP_INDEX_URL=https://pypi.org/simple
+COPY backend/constraints.txt backend/pyproject.toml /app/
+# ASR扩展版本仅在pyproject维护，轻量镜像不安装整套业务依赖。
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -c 'import tomllib; p=tomllib.load(open("pyproject.toml","rb")); print("\n".join(p["project"]["optional-dependencies"]["asr"]))' > /tmp/asr-requirements.txt \
+    && pip install --timeout 120 -c constraints.txt \
+      fastapi uvicorn pydantic PyYAML python-dotenv tzdata \
+      -r /tmp/asr-requirements.txt
+COPY backend/src/ /app/src/
+COPY config.yaml /app/config.yaml
+ENV PYTHONPATH=/app/src WIKI_CONFIG_FILE=/app/config.yaml WIKI_RUNTIME=asr INFERENCE_KIND=asr
+RUN useradd -u 10001 -m app && mkdir -p /data /models && chown app:app /data /models
+USER app
+EXPOSE 8100
+CMD ["python", "-m", "wiki_app.inference_server"]
