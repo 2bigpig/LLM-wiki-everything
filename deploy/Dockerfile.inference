@@ -16,10 +16,12 @@ COPY backend/ /app/
 COPY config.yaml /app/config.yaml
 ARG INFERENCE_KIND=asr
 ENV WIKI_CONFIG_FILE=/app/config.yaml WIKI_RUNTIME=$INFERENCE_KIND INFERENCE_KIND=$INFERENCE_KIND
-RUN if [ "$INFERENCE_KIND" = "ocr" ]; then \
-      # PaddleX 3.3 固定 PyYAML 6.0.2，仅调整独立 OCR 镜像的约束。\
+# OCR依赖含较大的OpenCV包；缓存下载并放宽网络读取等待，避免超时后从头下载。
+RUN --mount=type=cache,target=/root/.cache/pip \
+    if [ "$INFERENCE_KIND" = "ocr" ]; then \
+      # PaddleX 3.7 仍固定 PyYAML 6.0.2；OCR版本由pyproject的ocr扩展统一锁定。\
       sed 's/^PyYAML==.*/PyYAML==6.0.2/' constraints.txt > /tmp/constraints-ocr.txt \
-      && pip install --no-cache-dir -c /tmp/constraints-ocr.txt '.[ocr]' paddleocr==3.3.2; \
+      && pip install --timeout 120 -c /tmp/constraints-ocr.txt '.[ocr]'; \
     else \
       # faster-whisper 1.2.1 的 metadata_errors 参数需要兼容的 PyAV。\
       pip install --no-cache-dir -c constraints.txt '.[asr]' av==16.1.0; fi

@@ -20,7 +20,7 @@ def prepare(kind: str) -> dict:
         engine = create_ocr_engine()
         return {"kind": kind, "models": [settings.ocr_detection_model, settings.ocr_recognition_model],
                 "cache": settings.ocr_cache_dir, "device": paddle.device.get_device(),
-                "paddleocr": version("paddleocr"), "paddle": paddle.__version__,
+                "paddleocr": version("paddleocr"), "paddlex": version("paddlex"), "paddle": paddle.__version__,
                 "loaded": engine is not None}
     if kind == "asr":
         from faster_whisper.vad import get_vad_model

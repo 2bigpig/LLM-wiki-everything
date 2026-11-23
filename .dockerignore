@@ -15,7 +15,7 @@ progress.md
 **/.env
 **/.env.*
 !.env.example
-!**/.env.example
+# 只公开根目录模板；递归反向匹配会迫使Docker遍历无权限的测试缓存。
 # config.yaml 必须随镜像提供；.env.backup.* 由上述规则排除。
 **/*.pem
 **/*.key

@@ -142,8 +142,9 @@ models:
   inference_timeout_seconds: 7200
   inference_client_timeout_seconds: 7300
   model_connect_timeout_seconds: 10
-  ocr_detection_model: PP-OCRv5_mobile_det
-  ocr_recognition_model: PP-OCRv5_mobile_rec
+  # v6 small 的检测与识别配套使用；这里只识别文字，不含双栏阅读顺序恢复。
+  ocr_detection_model: PP-OCRv6_small_det
+  ocr_recognition_model: PP-OCRv6_small_rec
   ocr_doc_orientation: false
   ocr_doc_unwarping: false
   ocr_textline_orientation: false

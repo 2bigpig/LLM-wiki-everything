@@ -63,6 +63,28 @@ npm --prefix frontend run dev
 - 修改镜像依赖：执行 `start-services.ps1 build`，完成后再启动服务。旧镜像在未挂载配置模块时不兼容新入口，第一次更新至少重新构建 BGE 镜像。
 
 模型准备仍使用 `scripts/prepare-models.ps1 -SkipBuild -IncludeEmbeddings`；没有匹配镜像时去掉 `-SkipBuild`。所有进程都在启动时校验配置，不增加后台配置管理服务，不支持配置热更新。实际原件、数据库数据与模型权重不写入 YAML 或 Git。
+
+## OCR 单服务升级与回退
+
+当前默认 `models.ocr_detection_model: PP-OCRv6_small_det`、`models.ocr_recognition_model: PP-OCRv6_small_rec`，使用 PaddleOCR 3.7.0 与 PaddleX 3.7.2。OCR 镜像单独保留 PaddleX 要求的 PyYAML 6.0.2 约束，不影响本地后端。仅更新模型名称不足以升级旧镜像，需构建、下载并重新创建 OCR：
+
+```powershell
+.\.venv\Scripts\python.exe -m wiki_app.configuration compose build ocr
+.\.venv\Scripts\python.exe -m wiki_app.configuration compose run --rm --no-deps ocr python -m wiki_app.model_cache ocr
+.\.venv\Scripts\python.exe -m wiki_app.configuration compose up -d --no-deps ocr
+```
+
+数据库需已启动，供推理时的 GPU 互斥锁使用。预下载输出实际模型名称与 PaddleOCR、PaddleX、Paddle 版本；健康接口就绪只说明服务启动，仍需使用图片测试推理。现有 `llm-wiki_ocr-models` 卷同时保留新旧权重，不删除卷，不影响 ASR、BGE 或业务数据。重启本地后端以刷新其配置快照。
+
+本机此次升级前的旧镜像已标记为 `llm-wiki-ocr:rollback-v5-20261123`。如需回退，先在 YAML 将两个模型恢复为 `PP-OCRv5_mobile_det`、`PP-OCRv5_mobile_rec`，再执行：
+
+```powershell
+docker tag llm-wiki-ocr:rollback-v5-20261123 llm-wiki-ocr:latest
+.\.venv\Scripts\python.exe -m wiki_app.configuration compose up -d --no-deps --no-build --pull never --force-recreate ocr
+```
+
+回退标记是本机保留镜像，其他机器需自行在升级前保留。基础 v6 small 仍只做文字检测与识别，不自动恢复复杂双栏、表格或公式结构；本次不引入版面分析模型。
+
 ## 运行时模型配置（0003 起）
 
 厂商预设位于 `model_management.provider_presets`，只包含公共连接模板。管理页仅编辑 LLM 连接、模型参数和阶段选择，保存 PostgreSQL；Embedding 与 OCR 为项目固定技术栈，不提供用户替换入口。原 `llm` 参数只用于首次导入，预算上限仍生效。

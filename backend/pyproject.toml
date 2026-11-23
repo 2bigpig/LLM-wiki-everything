@@ -27,7 +27,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
 asr = ["faster-whisper>=1.1,<2"]
-ocr = ["paddleocr>=3,<4"]
+# OCR容器固定配套版本，避免只更新模型名称而旧版运行库不认识v6。
+ocr = ["paddleocr==3.7.0", "paddlex==3.7.2"]
 browser = ["playwright>=1.58,<2"]
 
 [tool.hatch.build.targets.wheel]

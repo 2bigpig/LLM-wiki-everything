@@ -1,4 +1,4 @@
-"""从 Paddle 官方 BOS 源预下载模型，缓存布局依据 PaddleX 3.3 的模型管理器。"""
+"""从 Paddle 官方 BOS 源预下载配置指定的模型，复用 PaddleX 的 official_models 缓存。"""
 
 import hashlib
 import json

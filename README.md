@@ -65,7 +65,7 @@ npm --prefix frontend run dev
 Windows GPU 容器使用已告知的 Docker Desktop WSL2 后端，无需在 Ubuntu 中另装 Python 或模型。
 
 - PostgreSQL + pgvector：`127.0.0.1:5432`。当前复用本机已有的 PostgreSQL 16.14 镜像。
-- OCR：`http://127.0.0.1:8101`，PaddleOCR 3.3.2 / Paddle GPU 3.2.2 / PP-OCRv5 mobile。
+- OCR：`http://127.0.0.1:8101`，PaddleOCR 3.7.0 / PaddleX 3.7.2 / Paddle GPU 3.2.2，配套使用 `PP-OCRv6_small_det` 与 `PP-OCRv6_small_rec`。这是基础文字识别，不包含双栏阅读顺序恢复；单独升级与回退见 [配置说明](docs/CONFIGURATION.md#ocr-单服务升级与回退)。
 - ASR：`http://127.0.0.1:8102`，faster-whisper 1.2.1 / PyAV 16.1.0 / Whisper medium，`int8_float16`。
 - BGE-M3：`http://127.0.0.1:8103`，独立 CPU 容器，生成 1024 维向量。本地后端不需要安装 Torch 或 sentence-transformers。
 - OCR/ASR 通过 PostgreSQL 会话锁串行使用单卡，每次任务结束后子进程退出，释放显存。
@@ -97,6 +97,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\prepare-models.ps1 -SkipBuild
 没有镜像时去掉 `-SkipBuild`。Silero VAD 随 ASR 镜像安装。已有模型卷和镜像会复用，原 `llm-wiki-backend` 镜像不再参与启动流程。
 
 2026-11-19 的 RTX 4060 8GB 样本验证：OCR 正确识别两行中英文并返回位置框；Whisper medium 中文转写及时间戳通过；BGE-M3 离线 CPU 生成 1024 维向量通过。基础样本不代表个人长视频、复杂文档的质量和性能已全面验收。
+
+2026-11-23 升级 PP-OCRv6 small：原 OCR 模型卷下载并加载检测/识别权重，确认 `gpu:0`；通过正式推理接口正确识别中英文两行，返回位置框、置信度和 v6 模型标识，单张样本端到端约 5.2 秒（含子进程及模型加载）。推理结束后显存回到任务前水平。此结果仅验证基础样本，不代表复杂双栏质量或持续吞吐横评。
 
 ## 已实现的使用流程
 

@@ -40,7 +40,7 @@ def transcribe(key: str) -> dict:
 
 
 def create_ocr_engine():
-    """只启用 OCR 必需的两个 mobile 模型，缓存目录由容器环境指定。"""
+    """下载与推理复用YAML指定的检测/识别模型；默认v6 small，不隐式加载版面模型。"""
     from paddleocr import PaddleOCR
 
     settings = get_settings()
