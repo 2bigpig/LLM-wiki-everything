@@ -35,6 +35,10 @@ def main():
         if sys.platform == "win32":
             asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
         asyncio.run(setup_queue())
+    else:
+        from wiki_app.queue_schema import upgrade_queue
+
+        upgrade_queue(get_settings().postgres_dsn)
 
 
 if __name__ == "__main__":

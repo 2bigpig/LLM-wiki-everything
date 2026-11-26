@@ -6,7 +6,7 @@ from functools import cached_property
 import httpx
 
 from wiki_app.config import get_settings
-from wiki_app.errors import AppError
+from wiki_app.errors import AppError, RetryableModelError
 
 
 def model_error(exc):
@@ -17,7 +17,14 @@ def model_error(exc):
               429: "限流或额度不足"}.get(status, "网络、参数或模型服务异常")
     if isinstance(exc, (TimeoutError, httpx.TimeoutException)) or "Timeout" in code:
         reason = "请求超时"
-    return AppError(f"模型调用失败：{reason}（{code}）。请检查连接和模型参数。", "model_error", 502)
+    message = f"模型调用失败：{reason}（{code}）。请检查连接和模型参数。"
+    # 读取超时可能发生在厂商已完成请求之后，只有明确限流或连接阶段失败自动重试。
+    cause = exc.__cause__
+    if status == 429 or isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)) or isinstance(
+        cause, (httpx.ConnectError, httpx.ConnectTimeout)
+    ):
+        return RetryableModelError(message)
+    return AppError(message, "model_error", 502)
 
 
 def client():

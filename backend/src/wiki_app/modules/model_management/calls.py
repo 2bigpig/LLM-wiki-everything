@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from wiki_app import db
-from wiki_app.errors import AppError
+from wiki_app.errors import AppError, RetryableModelError
 from wiki_app.models import ModelCall, ModelConnection, ProcessingRun, Record
 
 from . import budget, runtime
@@ -28,6 +28,12 @@ def execute(config, operation, reservation, callback, *, run_id=None, stage="", 
             if cached:
                 return cached.response
             if operation == "llm":
+                unresolved = session.scalar(select(ModelCall.id).where(ModelCall.run_id == run_id,
+                    ModelCall.request_hash == request_hash,
+                    ModelCall.status.in_(("reserved", "unknown"))).limit(1))
+                if unresolved:
+                    raise AppError("上次模型请求结果未确认。核对厂商用量后，可使用重新分析再次发起。",
+                        "model_request_uncertain", 409)
                 from .scheduling import authorize
 
                 authorize(session, run, stage)
@@ -51,14 +57,19 @@ def execute(config, operation, reservation, callback, *, run_id=None, stage="", 
             raise AppError("模型输出达到长度上限，已保留用量，请调整输出额度后重新分析。", "invalid_output", 502)
         output = validate(result) if validate else result.get("result")
     except Exception as exc:
-        finish(call_id, result, time.monotonic() - start,
-               "invalid_output" if isinstance(exc, (ValidationError, ValueError)) or
-               isinstance(exc, AppError) and exc.code == "invalid_output" else "unknown")
-        if isinstance(exc, AppError):
-            raise
+        error = exc if isinstance(exc, AppError) else runtime.model_error(exc)
+        invalid = isinstance(exc, (ValidationError, ValueError)) or error.code == "invalid_output"
+        status = "unknown"
+        if invalid:
+            status = "invalid_output"
+        elif isinstance(error, RetryableModelError):
+            status = "retryable"
+        elif getattr(exc, "status_code", None) in (400, 401, 403, 404, 413, 422):
+            status = "rejected"
+        finish(call_id, result, time.monotonic() - start, status)
         if isinstance(exc, (ValidationError, ValueError)):
             raise AppError("模型输出格式不符合要求，请检查该模型的 JSON 输出能力。", "model_error", 502) from None
-        raise runtime.model_error(exc) from None
+        raise error from None
     finish(call_id, result, time.monotonic() - start, "succeeded", output)
     return output
 

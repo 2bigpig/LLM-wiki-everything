@@ -7,6 +7,13 @@ class AppError(Exception):
         self.message, self.code, self.status = message, code, status
 
 
+class RetryableModelError(AppError):
+    """厂商已拒绝或确定未送达的请求，可以有限重试。"""
+
+    def __init__(self, message: str):
+        super().__init__(message, "model_error", 502)
+
+
 class ConfigurationRequired(AppError):
     def __init__(self, message: str):
         super().__init__(message, "configuration_required", 409)

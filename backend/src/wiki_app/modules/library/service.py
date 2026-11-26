@@ -136,7 +136,8 @@ def retry_record(session: Session, record_id: str, fresh: bool = False) -> Proce
                     CapturePart.status.in_(("failed", "waiting_browser", "unavailable")))):
                 part.status, part.error, part.error_code = "queued", None, None
             item.status, item.error, item.error_code = "queued", None, None
-        last.status, last.error, last.finished_at = "queued", None, None
+        # 用户主动继续开启新的自动尝试周期；调用账本和检查点继续保留。
+        last.status, last.error, last.finished_at, last.attempts = "queued", None, None, 0
         record.status = "queued"
         return last
     return queue_run(session, record)

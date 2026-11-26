@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from wiki_app import db
 from wiki_app.config import get_settings
-from wiki_app.errors import AppError, BudgetExceeded, ConfigurationRequired
+from wiki_app.errors import AppError, BudgetExceeded, ConfigurationRequired, RetryableModelError
 from wiki_app.integrations import llm
 from wiki_app.integrations.extraction import extract_record
 from wiki_app.integrations.resources import WIKI_LOCK, advisory_slot
@@ -354,7 +354,7 @@ def build_graph(checkpointer):
     return builder.compile(checkpointer=checkpointer)
 
 
-def execute_run(run_id: str, checkpointer):
+def execute_run(run_id: str, checkpointer, *, queue_managed=False):
     """恢复同一任务的检查点；业务状态和图检查点分别提交，重试必须复用 run_id。"""
     logger.info("任务开始 run_id=%s", run_id)
     with db.transaction() as session:
@@ -366,8 +366,19 @@ def execute_run(run_id: str, checkpointer):
             "budget_exceeded",
         ):
             return
-        context(session, run_id)
-        run.status, run.attempts, run.error = "running", run.attempts + 1, None
+        if queue_managed and run.status not in ("queued", "running"):
+            return
+        exhausted = queue_managed and run.attempts >= get_settings().worker_max_attempts
+        _, record = context(session, run_id)
+        if exhausted:
+            run.status = record.status = "failed"
+            run.finished_at, run.scheduled_for = now(), None
+            run.error = "自动尝试次数已达上限，请手动继续处理。"
+        else:
+            run.status, run.attempts, run.error = "running", run.attempts + 1, None
+            run.finished_at = None
+    if exhausted:
+        raise AppError("自动尝试次数已达上限，请手动继续处理。", "retry_exhausted", 409)
     try:
         graph = build_graph(checkpointer)
         config = {"configurable": {"thread_id": run_id}, "recursion_limit": get_settings().graph_recursion_limit}
@@ -402,12 +413,15 @@ def execute_run(run_id: str, checkpointer):
             session.refresh(run)
             if run.status == "cancelled":
                 status = "cancelled"
+            if queue_managed and status == "failed" and isinstance(exc, RetryableModelError):
+                if run.attempts < get_settings().worker_max_attempts:
+                    status = "queued"
             run.status = status
             run.error = (
                 exc.message if isinstance(exc, AppError) else "处理异常，请查看服务日志并重试。"
             )
             deferred = isinstance(exc, (ScheduleDeferred, DailyBudgetExceeded)) and status in ("waiting_schedule", "budget_exceeded")
-            run.finished_at = None if deferred else now()
+            run.finished_at = None if deferred or status == "queued" else now()
             if deferred:
                 run.scheduled_for = exc.scheduled_for
                 run.attempts = max(0, run.attempts - 1)
@@ -419,3 +433,8 @@ def execute_run(run_id: str, checkpointer):
             logger.exception("处理任务异常 run_id=%s", run_id)
             raise
         logger.warning("任务中止 run_id=%s status=%s code=%s", run_id, status, exc.code)
+        if queue_managed and status == "queued":
+            raise
+        if queue_managed and status == "failed":
+            # 耗尽尝试或确定失败都应记为队列失败，等待时段/预算属于正常挂起。
+            raise AppError(exc.message, exc.code, exc.status) from None

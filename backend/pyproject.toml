@@ -14,7 +14,7 @@ dependencies = [
   "PyYAML>=6.0.2,<7", "python-dotenv>=1,<2",
   "tzdata>=2026.6,<2027",
   "langgraph>=1.0,<2", "langgraph-checkpoint-postgres>=3,<4",
-  "procrastinate>=3,<4", "pgvector>=0.4,<1",
+  "procrastinate>=3.12,<4", "pgvector>=0.4,<1",
   "python-multipart>=0.0.20,<1", "httpx>=0.28,<1",
   "openai>=1.65,<3", "trafilatura>=2,<3", "jieba>=0.42.1,<1",
   "langchain-openai>=1.8.3,<2", "langchain-deepseek>=1.2.1,<2",

@@ -9,13 +9,15 @@ import time
 import procrastinate
 from langgraph.checkpoint.postgres import PostgresSaver
 from procrastinate.worker import Worker
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from wiki_app import db
 from wiki_app.config import get_settings
+from wiki_app.errors import RetryableModelError
 from wiki_app.logging_config import configure_logging
-from wiki_app.models import CaptureInsight, EmbeddingSpace, ProcessingRun, Record, now
+from wiki_app.models import CaptureInsight, EmbeddingSpace, ProcessingRun, Record, RecordPreview
 from wiki_app.modules.processing.graph import execute_run
+from wiki_app.queue_lifecycle import claim_run, enqueue_once, recover_stalled_job
 
 logger = logging.getLogger("wiki_app.worker")
 app = procrastinate.App(
@@ -24,12 +26,14 @@ app = procrastinate.App(
 
 
 @app.task(queue="pipeline", retry=procrastinate.RetryStrategy(
-    max_attempts=get_settings().worker_max_attempts, wait=get_settings().worker_retry_wait_seconds
+    max_attempts=get_settings().worker_max_attempts,
+    wait=get_settings().worker_retry_wait_seconds, linear_wait=get_settings().worker_retry_wait_seconds,
+    retry_exceptions=(RetryableModelError,),
 ))
 def process_run(run_id: str):
     """相同执行加锁；业务提交后、检查点前退出也不会重复写结果。"""
-    with PostgresSaver.from_conn_string(get_settings().postgres_dsn) as saver:
-        execute_run(run_id, saver)
+    with claim_run(run_id), PostgresSaver.from_conn_string(get_settings().postgres_dsn) as saver:
+        execute_run(run_id, saver, queue_managed=True)
 
 
 @app.task(queue="pipeline", retry=procrastinate.RetryStrategy(
@@ -68,7 +72,10 @@ async def dispatch():
                 queue="pipeline", seconds_since_heartbeat=settings.worker_stalled_seconds
             )
             for job in stalled:
-                await app.job_manager.retry_job_by_id_async(job.id, retry_at=now())
+                try:
+                    recover_stalled_job(job, settings)
+                except Exception:
+                    logger.exception("恢复队列任务失败 job_id=%s，继续派发其他任务", job.id)
             await app.job_manager.prune_stalled_workers(
                 seconds_since_heartbeat=settings.worker_stalled_seconds)
             from wiki_app.modules.model_management.scheduling import tick
@@ -79,8 +86,8 @@ async def dispatch():
 
             for preview_id in pending_previews():
                 try:
-                    await prepare_preview.configure(lock=f"preview:{preview_id}",
-                        queueing_lock=f"preview:{preview_id}").defer_async(preview_id=preview_id)
+                    enqueue_once(prepare_preview, f"preview:{preview_id}", model=RecordPreview,
+                        identifier=preview_id, status="pending", argument="preview_id")
                 except procrastinate.exceptions.AlreadyEnqueued:
                     pass
             with db.SessionLocal() as session:
@@ -88,7 +95,10 @@ async def dispatch():
                     session.scalars(
                         select(ProcessingRun.id)
                         .where(
-                            ProcessingRun.status.in_(("queued", "running")),
+                            ProcessingRun.status == "queued",
+                            text("""NOT EXISTS (SELECT 1 FROM procrastinate_jobs
+                                WHERE queueing_lock = 'run:' || processing_runs.id
+                                  AND status IN ('todo', 'doing'))"""),
                         )
                         .order_by(ProcessingRun.created_at)
                         .limit(settings.dispatch_batch_size)
@@ -96,9 +106,8 @@ async def dispatch():
                 )
             for run_id in pending:
                 try:
-                    await process_run.configure(
-                        lock=f"run:{run_id}", queueing_lock=f"run:{run_id}"
-                    ).defer_async(run_id=run_id)
+                    enqueue_once(process_run, f"run:{run_id}", model=ProcessingRun,
+                        identifier=run_id, status="queued", argument="run_id")
                 except procrastinate.exceptions.AlreadyEnqueued:
                     pass
             with db.SessionLocal() as session:
@@ -106,8 +115,8 @@ async def dispatch():
                     EmbeddingSpace.status == "building")))
             for space_id in spaces:
                 try:
-                    await rebuild_space.configure(lock=f"space:{space_id}",
-                        queueing_lock=f"space:{space_id}").defer_async(space_id=space_id)
+                    enqueue_once(rebuild_space, f"space:{space_id}", model=EmbeddingSpace,
+                        identifier=space_id, status="building", argument="space_id")
                 except procrastinate.exceptions.AlreadyEnqueued:
                     pass
             if settings.review_insights_enabled:
@@ -126,8 +135,8 @@ async def dispatch():
                         CaptureInsight.status == "pending").limit(settings.dispatch_batch_size)))
                 for identifier in insights:
                     try:
-                        await process_insight.configure(lock=f"insight:{identifier}",
-                            queueing_lock=f"insight:{identifier}").defer_async(insight_id=identifier)
+                        enqueue_once(process_insight, f"insight:{identifier}", model=CaptureInsight,
+                            identifier=identifier, status="pending", argument="insight_id")
                     except procrastinate.exceptions.AlreadyEnqueued:
                         pass
             if time.monotonic() - last_review_check >= settings.review_check_interval_seconds:
