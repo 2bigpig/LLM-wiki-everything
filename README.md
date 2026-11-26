@@ -1,6 +1,6 @@
 # everything
 
-个人知识库：Vue 3 + TypeScript、FastAPI、PostgreSQL + pgvector、LangGraph、Procrastinate。产品范围见 [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md)。 界面视觉与可访问性约定见 [UI 设计说明](docs/UI_DESIGN.md)。
+个人知识库：React 19 + TypeScript + Bencho、FastAPI、PostgreSQL + pgvector、LangGraph、Procrastinate。产品范围见 [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md)。 界面视觉与可访问性约定见 [UI 设计说明](docs/UI_DESIGN.md)。
 
 ## 启动：业务后端本地运行
 
@@ -41,7 +41,7 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-默认访问 **http://127.0.0.1:5173**，API 文档为 **http://127.0.0.1:8000/docs**。API 热重载只监视 `backend/src`；Worker 修改代码后需手动重启。启动脚本固定工作目录，避免 `.env`、资料目录和迁移路径随终端位置改变。
+默认访问 **http://127.0.0.1:18173**，API 文档为 **http://127.0.0.1:8000/docs**。API 热重载只监视 `backend/src`；Worker 修改代码后需手动重启。启动脚本固定工作目录，避免 `.env`、资料目录和迁移路径随终端位置改变。
 
 部署参数统一修改根目录 `config.yaml`。LLM 连接、模型、密钥及阶段选择在**设置页**管理，运行配置存 PostgreSQL；模型密钥经 Fernet 加密，主密钥留在 `.env`。
 
@@ -167,7 +167,7 @@ npm run test:e2e
 
 业务测试默认使用独立 SQLite 内存库，并注入离线模型替身。可选 PostgreSQL 集成测试使用 `TEST_DATABASE_URL`，创建随机测试 schema，并只清理该 schema；目标数据库需要 pgvector 和建表权限。
 
-浏览器测试会启动独立测试 API、自动处理线程与 Vite，测试模型只存在于 `backend/tests/serve_app.py`。测试数据写入 `data/browser-tests/`；测试拒绝复用已占用端口，默认需要 8000/5173 空闲，也可通过独立临时 YAML 调整。Windows 启动器验收另外使用独立临时端口和数据库。Windows 自动使用 Program Files 下的 Chrome，其他环境可先运行 `npx playwright install chromium`；也可设置 `PLAYWRIGHT_EXECUTABLE_PATH`。
+浏览器测试会启动独立测试 API、自动处理线程与 Vite，测试模型只存在于 `backend/tests/serve_app.py`。测试数据写入 `data/browser-tests/`；测试拒绝复用已占用端口，默认需要 8000/18173 空闲，也可通过独立临时 YAML 调整。Windows 启动器验收另外使用独立临时端口和数据库。Windows 自动使用 Program Files 下的 Chrome，其他环境可先运行 `npx playwright install chromium`；也可设置 `PLAYWRIGHT_EXECUTABLE_PATH`。
 
 测试关注：重复提交、断点恢复、无密钥保存、预算预留、无效引用拒绝、关联纠正保留、Wiki 人工编辑保护、版本冲突、历史恢复、旧引用追溯、文件清理和公网访问边界。离线模型测试不代表真实模型的整理质量已通过验收。
 

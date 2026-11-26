@@ -1,0 +1,65 @@
+.spl-track {
+  display: flex;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.spl-step {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.spl-step > span {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+.spl-dot {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition: width 240ms var(--ease);
+}
+.spl-ink {
+  position: absolute;
+  inset: 0;
+  background: var(--bencho-accent);
+  opacity: 0;
+}
+.spl-step[data-state='done'] .spl-ink {
+  opacity: 0.65;
+}
+.spl-step[data-state='current'] .spl-ink {
+  opacity: 1;
+}
+.spl-step[data-state='current'] .spl-dot {
+  width: 100%;
+}
+.spl-step[data-state='current'] > span {
+  color: var(--bencho-accent);
+  font-weight: 550;
+}
+.spl-track[data-compact] {
+  width: 96px;
+  margin: 6px 0 0;
+}
+.spl-track[data-compact] > li > span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spl-dot {
+    transition: none;
+  }
+}

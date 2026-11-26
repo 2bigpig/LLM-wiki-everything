@@ -336,13 +336,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .capture-links input { margin-top: 2px; }
 .capture-options { margin: 24px 0; }
 .capture-options summary { font-size: 13px; color: var(--secondary); padding: 4px 0; margin-bottom: 16px; }
-.modal-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: #15192366; overflow: auto; }
 .edit-panel, .revision-panel { width: min(680px, 100%); max-height: 90dvh; overflow: auto; padding: 32px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 80px #171b2533; }
 .revision-panel { width: min(880px, 100%); }
 .revision-content { max-height: 60vh; overflow: auto; padding: 12px 8px; }
-.notifications { position: fixed; right: 24px; bottom: 24px; z-index: 100; display: grid; gap: 12px; max-width: min(440px, calc(100vw - 32px)); }
-.notification { border: 1px solid var(--line-strong); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 16px 20px; font-size: 13px; box-shadow: 0 8px 24px #171b2510; line-height: 1.8; }
-.notification.error { border-left-color: var(--danger); color: var(--danger); }
 .spinner { display: inline-block; height: 16px; width: 16px; border: 2px solid var(--line-strong); border-right-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -525,8 +521,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   .capture-tools { gap: 12px; }
   .capture-tools .subtle { font-size: 12px; }
   .edit-panel, .revision-panel { padding: 20px; }
-  .modal-overlay { padding: 16px; }
-  .notifications { bottom: 16px; right: 16px; }
   .graph-workspace { min-height: 620px; }
   .graph-header { flex-wrap: wrap; gap: 12px; padding: 16px; }
   .graph-header h1 { font-size: 20px; flex: 1; }

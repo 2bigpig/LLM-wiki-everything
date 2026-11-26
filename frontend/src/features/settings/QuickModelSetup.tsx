@@ -1,0 +1,542 @@
+import { useEffect, useRef, Fragment } from 'react'
+import { useLiveValue, afterPaint, classes } from '../../reactSupport'
+import { ApiError, api, date, post } from '../../api'
+import { useAppState } from '../../state'
+import { Picker } from '../../components/bencho/picker/Picker'
+import SecretInput from '../../components/SecretInput'
+import type { Connection, Overview } from './types'
+import './QuickModelSetup.css'
+export default function QuickModelSetup(
+  props: { data: Overview } & { onChanged: () => void },
+) {
+  const { invalidate, notify } = useAppState()
+
+  const editing = useLiveValue(false)
+  const busy = useLiveValue(false)
+  const error = useLiveValue('')
+  const stage = useLiveValue(-1)
+  const provider = useLiveValue('')
+  const address = useLiveValue('')
+  const key = useLiveValue('')
+  const model = useLiveValue('')
+  const apiVersion = useLiveValue('2024-10-21')
+  const editAddress = useLiveValue(false)
+  const providerInput = useRef<HTMLButtonElement>(null)
+  const connectionId = useLiveValue('')
+  const modelId = useLiveValue('')
+  const savedTarget = useLiveValue('')
+  const savedModel = useLiveValue('')
+  const savedKey = useLiveValue(false)
+  const testedRevision = useLiveValue('')
+  const testedEndpoint = useLiveValue(0)
+  const draftTag = useLiveValue(crypto.randomUUID().slice(0, 8))
+  const uncertain = useLiveValue<'' | 'connection' | 'model'>('')
+  const uncertainName = useRef('')
+  const uncertainTarget = useRef('')
+  const uncertainModel = useRef('')
+  const steps = ['保存连接', '保存模型', '测试 JSON', '启用默认模型']
+  const selected = () =>
+    props.data.presets.find((p) => p.id === provider.current)
+  const local = () =>
+    ['ollama', 'lmstudio', 'custom'].includes(provider.current)
+  const explicitAddress = () => ['custom', 'azure'].includes(provider.current)
+  const target = () =>
+    JSON.stringify([
+      provider.current,
+      selected()?.protocol,
+      address.current.trim().replace(/\/+$/, ''),
+    ])
+  const needsKey = () =>
+    !local() && (!savedKey.current || savedTarget.current !== target())
+  const current = () =>
+    props.data.models.find((m) => m.id === props.data.bindings.default)
+  const currentConnection = () =>
+    props.data.connections.find((c) => c.id === current()?.connection_id)
+  const currentValid = () =>
+    current()?.enabled &&
+    currentConnection()?.enabled &&
+    current()?.endpoint_version === currentConnection()?.endpoint_version
+  const currentProbe = () => current()?.probes.find((p) => p.kind === 'json')
+  const showForm = () => editing.current || !current()
+  const connectionName = () =>
+    `${selected()?.name || '模型'} ${draftTag.current}`
+  function chooseProvider() {
+    address.current =
+      provider.current === 'azure' ? '' : selected()?.base_url || ''
+    key.current = ''
+    editAddress.current = false
+    testedRevision.current = ''
+    error.current = ''
+    stage.current = -1
+  }
+  async function start() {
+    provider.current = ''
+    address.current = ''
+    key.current = ''
+    model.current = ''
+    connectionId.current = ''
+    modelId.current = ''
+    savedTarget.current = ''
+    savedModel.current = ''
+    savedKey.current = false
+    testedRevision.current = ''
+    uncertain.current = ''
+    error.current = ''
+    stage.current = -1
+    draftTag.current = crypto.randomUUID().slice(0, 8)
+    editing.current = true
+    await afterPaint()
+    providerInput.current?.focus()
+  }
+  function cancel() {
+    key.current = ''
+    editing.current = false
+    error.current = ''
+  }
+  function rememberConnection(row: Connection) {
+    connectionId.current = row.id
+    savedTarget.current = target()
+    savedKey.current = row.key_configured
+    key.current = ''
+    testedRevision.current = ''
+  }
+  async function reconcile() {
+    busy.current = true
+    try {
+      const latest = await api<Overview>('/model-settings')
+      if (uncertain.current === 'connection') {
+        const row = latest.connections.find(
+          (c) =>
+            c.name === uncertainName.current &&
+            JSON.stringify([c.provider, c.protocol, c.base_url]) ===
+              uncertainTarget.current,
+        )
+        if (!row)
+          throw new Error(
+            '暂未查到保存结果。请稍后再次核对，或在高级设置中检查；不会自动重复创建。',
+          )
+        rememberConnection(row)
+      } else {
+        const row = latest.models.find(
+          (m) =>
+            m.connection_id === connectionId.current &&
+            m.name === uncertainName.current &&
+            m.model === uncertainModel.current,
+        )
+        if (!row)
+          throw new Error(
+            '暂未查到模型。请稍后再次核对，或在高级设置中检查；不会自动重复创建。',
+          )
+        modelId.current = row.id
+        savedModel.current = ''
+        testedRevision.current = ''
+      }
+      uncertain.current = ''
+      error.current = '已确认保存结果，可以继续测试并启用。'
+      props.onChanged()
+    } catch (e) {
+      handleError(e)
+    } finally {
+      busy.current = false
+    }
+  }
+  function handleError(e: unknown) {
+    error.current = (e as Error).message
+  }
+  function ambiguous(e: unknown) {
+    return e instanceof ApiError && (e.status === 0 || e.status >= 500)
+  }
+  async function submit() {
+    if (busy.current || uncertain.current) return
+    if (!selected()) {
+      error.current = '请选择厂商。'
+      providerInput.current?.focus()
+      return
+    }
+    busy.current = true
+    error.current = ''
+    try {
+      stage.current = 0
+      // 首先读取当前配置，避免高级设置、其他标签页的停用或修改被静默覆盖。
+      let latest = await api<Overview>('/model-settings')
+      if (!latest.credential_ready)
+        throw new Error(
+          '模型主密钥尚未准备，请先运行 scripts/prepare-model-settings.ps1，重启后端后刷新。',
+        )
+      const existing = latest.connections.find(
+        (c) => c.id === connectionId.current,
+      )
+      if (connectionId.current && (!existing || !existing.enabled))
+        throw new Error('连接已停用或移除。请在高级设置检查，或重新开始配置。')
+      const connectionChanged =
+        !existing ||
+        JSON.stringify([
+          existing.provider,
+          existing.protocol,
+          existing.base_url,
+        ]) !== target() ||
+        !!key.current
+      let row = existing
+      if (connectionChanged) {
+        testedRevision.current = ''
+        const payload = {
+          name: connectionName(),
+          provider: provider.current,
+          protocol: selected()!.protocol,
+          base_url: address.current.trim(),
+          api_key:
+            key.current || (savedTarget.current !== target() ? '' : null),
+          enabled: true,
+        }
+        try {
+          row = connectionId.current
+            ? await api<Connection>(
+                '/model-settings/connections/' + connectionId.current,
+                { method: 'PATCH', body: JSON.stringify(payload) },
+              )
+            : await post<Connection>('/model-settings/connections', payload)
+        } catch (e) {
+          if (!connectionId.current && ambiguous(e)) {
+            uncertain.current = 'connection'
+            uncertainName.current = connectionName()
+            uncertainTarget.current = target()
+            throw new Error(
+              '连接保存结果尚未确认。请先核对保存结果，避免创建重复连接。',
+            )
+          }
+          throw e
+        }
+        rememberConnection(row)
+      }
+      stage.current = 1
+      const payload = {
+        connection_id: connectionId.current,
+        name: `${selected()!.name} · ${model.current.trim()}`.slice(0, 100),
+        model: model.current.trim(),
+        kind: 'llm',
+        api_version: apiVersion.current,
+        ...latest.defaults,
+      }
+      const signature = JSON.stringify([payload, row!.endpoint_version])
+      let revision = latest.models.find(
+        (m) => m.id === modelId.current,
+      )?.revision_id
+      if (
+        modelId.current &&
+        !latest.models.find((m) => m.id === modelId.current)?.enabled
+      )
+        throw new Error('模型已停用，请在高级设置检查。')
+      if (!modelId.current || savedModel.current !== signature) {
+        testedRevision.current = ''
+        try {
+          const result = modelId.current
+            ? await api<{ id: string; revision_id: string }>(
+                '/model-settings/models/' + modelId.current,
+                { method: 'PATCH', body: JSON.stringify(payload) },
+              )
+            : await post<{ id: string; revision_id: string }>(
+                '/model-settings/models',
+                payload,
+              )
+          modelId.current = result.id
+          revision = result.revision_id
+          savedModel.current = signature
+        } catch (e) {
+          if (!modelId.current && ambiguous(e)) {
+            uncertain.current = 'model'
+            uncertainName.current = payload.name
+            uncertainModel.current = payload.model
+            throw new Error(
+              '模型保存结果尚未确认。请先核对保存结果，避免创建重复模型。',
+            )
+          }
+          throw e
+        }
+      }
+      stage.current = 2
+      // 用途保存失败时保留成功测试的修订，重试只保存用途，不再产生测试费用。
+      if (
+        testedRevision.current !== revision ||
+        testedEndpoint.current !== row!.endpoint_version
+      ) {
+        const result = await post<{ succeeded: boolean; detail: string }>(
+          '/model-settings/models/' + modelId.current + '/test',
+          { kind: 'json' },
+        )
+        if (!result.succeeded)
+          throw new Error(`配置已保存，尚未切换默认模型。${result.detail}`)
+        testedRevision.current = revision!
+        testedEndpoint.current = row!.endpoint_version
+      }
+      stage.current = 3
+      latest = await api<Overview>('/model-settings')
+      const checked = latest.models.find((m) => m.id === modelId.current)
+      const checkedConnection = latest.connections.find(
+        (c) => c.id === connectionId.current,
+      )
+      if (
+        !checked?.enabled ||
+        !checkedConnection?.enabled ||
+        checked.revision_id !== testedRevision.current ||
+        checkedConnection.endpoint_version !== testedEndpoint.current
+      ) {
+        testedRevision.current = ''
+        throw new Error('配置在测试期间已变更或停用，请检查后重新测试。')
+      }
+      await api('/model-settings/bindings', {
+        method: 'PUT',
+        body: JSON.stringify({ bindings: { default: modelId.current } }),
+      })
+      stage.current = 4
+      key.current = ''
+      editing.current = false
+      props.onChanged()
+      invalidate()
+      notify('模型已通过 JSON 测试，已设为默认模型。')
+    } catch (e) {
+      handleError(e)
+      props.onChanged()
+    } finally {
+      busy.current = false
+    }
+  }
+  useEffect(() => {
+    return () => {
+      ;(() => {
+        key.current = ''
+      })()
+    }
+  }, [])
+  const viewBusy = busy.current
+  const viewUncertain = uncertain.current
+  const viewProvider = provider.current
+  const viewLocal = local()
+  const viewKey = key.current
+  const viewNeedsKey = needsKey()
+  const viewSavedKey = savedKey.current
+  const viewModel = model.current
+  const viewAddress = address.current
+  const viewEditAddress = editAddress.current
+  const viewExplicitAddress = explicitAddress()
+  const viewApiVersion = apiVersion.current
+  const viewSelected = selected()
+  const viewError = error.current
+  const viewStage = stage.current
+  const viewCurrent = current()
+  const viewCurrentConnection = currentConnection()
+  const viewCurrentValid = currentValid()
+  const viewCurrentProbe = currentProbe()
+  const viewShowForm = showForm()
+  return (
+    <>
+      <section
+        className="paper quick-setup"
+        aria-label="快速接入模型"
+        aria-busy={viewBusy}
+      >
+        {!viewShowForm ? (
+          <div className="connected-summary">
+            <div>
+              <span className="subtle">当前默认模型</span>
+              <h2>{viewCurrent?.model}</h2>
+              <p>
+                {viewCurrentConnection?.name} ·{' '}
+                {viewCurrentValid ? '已启用' : '配置不可用'}
+              </p>
+            </div>
+            <button className="button" disabled={viewBusy} onClick={start}>
+              更换模型
+            </button>
+            {!viewCurrentValid ? (
+              <p className="error-panel">
+                模型或连接已停用，或服务地址已变更。请更换模型，或展开高级设置检查。
+              </p>
+            ) : (
+              <p className="subtle">
+                {viewCurrentProbe
+                  ? `最近 JSON 测试：${viewCurrentProbe.succeeded ? '通过' : '未通过'} · ${date(viewCurrentProbe.created_at)}`
+                  : '尚未验证 JSON 能力，可在高级设置中测试'}
+              </p>
+            )}
+          </div>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              submit()
+            }}
+          >
+            <div className="quick-heading">
+              <h2>接通你的整理模型</h2>
+              <span className="subtle">保存后对新任务生效</span>
+            </div>
+            <fieldset disabled={viewBusy || !!viewUncertain}>
+              <div className="quick-fields">
+                <div className="field">
+                  <span>厂商</span>
+                  <Picker
+                    triggerRef={providerInput}
+                    label="厂商"
+                    placeholder="选择厂商或本地服务"
+                    value={viewProvider}
+                    required
+                    disabled={viewBusy || !!viewUncertain}
+                    options={props.data.presets.map((preset) => ({
+                      id: preset.id,
+                      label: preset.name,
+                    }))}
+                    onValueChange={(value) => {
+                      provider.current = value
+                      chooseProvider()
+                    }}
+                  />
+                </div>
+                <label className="field">
+                  API Key
+                  {viewLocal ? (
+                    <span className="field-note">可免密</span>
+                  ) : null}
+                  <SecretInput
+                    value={viewKey}
+                    aria-label="API Key"
+                    autoComplete="new-password"
+                    required={viewNeedsKey}
+                    placeholder={
+                      viewSavedKey
+                        ? '已安全保存，留空继续使用'
+                        : viewLocal
+                          ? '免密服务留空'
+                          : '填写厂商提供的 API Key'
+                    }
+                    onValueChange={(value) => {
+                      key.current = value
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  模型 ID
+                  <input
+                    value={viewModel}
+                    required
+                    maxLength={200}
+                    placeholder="填写模型名或部署 ID"
+                    onChange={(event) => {
+                      model.current = event.currentTarget.value
+                    }}
+                  />
+                </label>
+              </div>
+              {viewSelected ? (
+                <Fragment>
+                  {viewExplicitAddress || viewEditAddress ? (
+                    <label className="field address-field">
+                      服务地址
+                      <input
+                        value={viewAddress}
+                        type="url"
+                        required
+                        maxLength={500}
+                        onChange={(event) => {
+                          address.current = event.currentTarget.value
+                        }}
+                      />
+                    </label>
+                  ) : (
+                    <div className="address-summary">
+                      <span>{viewAddress}</span>
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => {
+                          editAddress.current = true
+                        }}
+                      >
+                        修改地址
+                      </button>
+                    </div>
+                  )}
+                  {viewProvider === 'azure' ? (
+                    <label className="field address-field">
+                      Azure API 版本
+                      <input
+                        value={viewApiVersion}
+                        required
+                        maxLength={50}
+                        onChange={(event) => {
+                          apiVersion.current = event.currentTarget.value
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                </Fragment>
+              ) : null}
+            </fieldset>
+            {viewError ? (
+              <div className="error-panel" role="alert">
+                {viewError}
+              </div>
+            ) : null}
+            {viewUncertain ? (
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="button"
+                  disabled={viewBusy}
+                  onClick={reconcile}
+                >
+                  核对保存结果
+                </button>
+              </div>
+            ) : null}
+            <div className="quick-actions">
+              <button
+                className="button primary"
+                disabled={
+                  viewBusy || !!viewUncertain || !props.data.credential_ready
+                }
+              >
+                {viewBusy ? steps[viewStage] + '…' : '测试并启用'}
+              </button>
+              {viewCurrent ? (
+                <button
+                  type="button"
+                  className="button ghost"
+                  disabled={viewBusy}
+                  onClick={cancel}
+                >
+                  取消
+                </button>
+              ) : null}
+              <span className="subtle">发送少量测试文本，可能产生费用</span>
+            </div>
+            {viewStage >= 0 ? (
+              <ol className="setup-steps" aria-live="polite">
+                {(steps ?? []).map((step, index) => (
+                  <li
+                    key={step}
+                    className={classes('', {
+                      done: index < viewStage,
+                      active: index === viewStage,
+                    })}
+                  >
+                    {index < viewStage ? '✓' : index + 1} {step}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {!props.data.credential_ready ? (
+              <p className="error-panel">
+                请先运行 <code>scripts/prepare-model-settings.ps1</code>{' '}
+                准备模型主密钥，重启后端后刷新。
+              </p>
+            ) : null}
+          </form>
+        )}
+        <p className="subtle model-scope">
+          分析、关联、Wiki
+          和深层回顾统一使用默认模型；自动重试保留原任务的默认修订。
+        </p>
+      </section>
+    </>
+  )
+}

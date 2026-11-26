@@ -1,0 +1,66 @@
+.bencho-picker {
+  position: relative;
+  min-width: 0;
+}
+.bencho-picker > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  color: var(--bencho-ink);
+  background: var(--bencho-surface);
+  text-align: left;
+}
+.bencho-picker > button[aria-expanded='true'] {
+  border-color: var(--bencho-accent);
+}
+.bencho-picker > button > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bencho-picker-options {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 5px);
+  left: 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(280px, calc(100vw - 48px));
+  max-height: 260px;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bencho-surface);
+  box-shadow: 0 8px 24px rgb(24 33 48 / 10%);
+}
+.bencho-picker-options > li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.bencho-picker-options > li[data-active] {
+  background: var(--surface);
+}
+.bencho-picker-options > li[aria-selected='true'] {
+  color: var(--bencho-accent);
+}
+@media (pointer: coarse) {
+  .bencho-picker > button,
+  .bencho-picker-options > li {
+    min-height: 44px;
+  }
+}

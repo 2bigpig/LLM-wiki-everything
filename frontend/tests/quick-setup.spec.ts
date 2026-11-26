@@ -1,4 +1,4 @@
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
+import { test, expect, type Page, type Locator, type APIRequestContext } from '@playwright/test'
 
 // 浏览器服务拥有独立测试数据库；所有测试调用都使用明确注入的离线模型。
 test.beforeEach(async ({ request }) => {
@@ -9,9 +9,14 @@ async function open(page: Page) {
   await page.goto('/settings')
   await expect(page.getByRole('region', { name: '快速接入模型' })).toBeVisible()
 }
-async function fill(page: Page, provider = 'deepseek') {
+async function chooseProvider(form: Locator, name: string) {
+  await form.getByRole('combobox', { name: '厂商', exact: true }).click()
+  await form.getByRole('option', { name, exact: true }).click()
+}
+
+async function fill(page: Page, provider = 'DeepSeek') {
   const form = page.getByRole('region', { name: '快速接入模型' })
-  await form.getByLabel('厂商', { exact: true }).selectOption(provider)
+  await chooseProvider(form, provider)
   await form.getByLabel('API Key', { exact: false }).fill('quick-browser-secret')
   await form.getByLabel('模型 ID', { exact: true }).fill('quick-browser-model')
   return form
@@ -127,13 +132,13 @@ test('保存响应丢失时先核对，不重复创建连接', async ({ page }) 
 test('本地免密、自定义地址和 Azure 必填项直接呈现', async ({ page }) => {
   await open(page)
   const form = page.getByRole('region', { name: '快速接入模型' })
-  await form.getByLabel('厂商', { exact: true }).selectOption('custom')
+  await chooseProvider(form, '自定义 / vLLM')
   await expect(form.getByLabel('服务地址', { exact: true })).toBeVisible()
-  await form.getByLabel('厂商', { exact: true }).selectOption('azure')
+  await chooseProvider(form, 'Azure OpenAI')
   await expect(form.getByLabel('服务地址', { exact: true })).toHaveValue('')
   await expect(form.getByLabel('Azure API 版本')).toBeVisible()
   await expect(form.getByLabel('API Key')).toHaveAttribute('required', '')
-  await form.getByLabel('厂商', { exact: true }).selectOption('ollama')
+  await chooseProvider(form, 'Ollama')
   await expect(form.getByLabel('API Key')).not.toHaveAttribute('required')
   await form.getByLabel('模型 ID').fill('local-test-model')
   await form.getByRole('button', { name: '测试并启用' }).click()

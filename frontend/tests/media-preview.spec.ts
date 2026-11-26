@@ -50,7 +50,7 @@ test('独立录入保留草稿附件，保存重试不重复，成功后清空',
   await page.setViewportSize({ width: 320, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
   await page.evaluate(() => scrollTo(0, 0))
-  await page.screenshot({ style: '.notifications { visibility: hidden }', path: `../data/ui-capture-320-${info.project.name}.png`, fullPage: true })
+  await page.screenshot({ style: '.tst { visibility: hidden }', path: `../data/ui-capture-320-${info.project.name}.png`, fullPage: true })
 })
 
 test('真实图片视频封面、媒体切换、引用定位与单播放器', async ({ page }, info) => {
@@ -77,7 +77,7 @@ test('真实图片视频封面、媒体切换、引用定位与单播放器', as
   await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(0.5, 1)
   await page.getByRole('button', { name: '分析整理', exact: true }).click()
   await page.evaluate(() => scrollTo(0, 0))
-  await page.screenshot({ style: '.notifications { visibility: hidden }', path: `../data/ui-media-detail-${info.project.name}.png`, fullPage: true })
+  await page.screenshot({ style: '.tst { visibility: hidden }', path: `../data/ui-media-detail-${info.project.name}.png`, fullPage: true })
   await page.locator('.media-stage video').dispatchEvent('error')
   await expect(page.locator('.media-hero')).toContainText('浏览器暂不支持此视频编码')
   await expect(page.locator('.media-hero').getByRole('link', { name: '打开／下载原件' })).toBeVisible()
@@ -86,7 +86,7 @@ test('真实图片视频封面、媒体切换、引用定位与单播放器', as
   await expect(card.locator('.record-cover img')).toBeVisible()
   await expect(card.locator('.video-cover-label')).toContainText('视频')
   await page.evaluate(() => scrollTo(0, 0))
-  await page.screenshot({ style: '.notifications { visibility: hidden }', path: `../data/ui-media-after-${info.project.name}.png`, fullPage: true })
+  await page.screenshot({ style: '.tst { visibility: hidden }', path: `../data/ui-media-after-${info.project.name}.png`, fullPage: true })
   const columns = await page.locator('.record-grid').evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length)
   expect(columns).toBe(info.project.name === 'desktop' ? 2 : 1)
   await page.setViewportSize({ width: 320, height: 844 })

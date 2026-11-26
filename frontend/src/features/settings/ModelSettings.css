@@ -1,0 +1,12 @@
+.model-manager { padding:24px; margin-top:24px; }
+.model-manager hr { border:0; border-top:1px solid var(--line); margin:28px 0; }
+.model-rows { margin-top:16px; }.model-row { padding:18px 0; border-bottom:1px solid var(--line); }
+.model-row-title { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }.model-row p { margin:8px 0; }
+.model-address { overflow-wrap:anywhere; color:var(--muted); font-size:13px; }
+.model-profile { border-left:2px solid var(--line); padding-left:16px; margin:16px 0 0; }.model-profile .button-row { margin-top:10px; }
+.model-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:18px 0; }
+.model-check { display:flex; align-items:center; gap:8px; margin:16px 0; }.model-check input { width:auto; }
+.model-dialog { width:min(660px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; padding:24px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--paper); }
+.model-dialog::backdrop { background:rgb(15 23 42 / 30%); }.model-dialog summary { margin:16px 0; cursor:pointer; }
+.model-manager code { overflow-wrap:anywhere; }
+@media(max-width:600px) { .model-manager,.model-dialog { padding:16px; }.model-form-grid { grid-template-columns:1fr; }.model-profile { padding-left:10px; } }

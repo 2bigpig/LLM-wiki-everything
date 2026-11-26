@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Core } from 'cytoscape'
+import type { GraphData } from '../src/api'
 
 // 只在测试中读取Cytoscape绑定的实例，生产代码不暴露调试入口。
 type GraphElement = HTMLElement & { _cyreg: { cy: Core } }
@@ -55,7 +56,7 @@ test('C版真实资源封面、收藏历史与手机抽屉', async ({ page }, in
     await page.getByRole('button', { name: '图形', exact: true }).click()
   }
   await expect(inspector.locator('.graph-media img')).toBeVisible()
-  await page.screenshot({ path: `../data/graph-ui/after-${info.project.name}.png`, fullPage: true, style: '.notifications { visibility: hidden }' })
+  await page.screenshot({ path: `../data/graph-ui/after-${info.project.name}.png`, fullPage: true, style: '.tst { visibility: hidden }' })
   expect(errors).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
 })
@@ -166,7 +167,7 @@ test('F5与页面返回恢复节点位置、拖动结果及视角', async ({ pag
   await page.reload()
   await page.getByRole('button', { name: '图形', exact: true }).click()
   await expect.poll(() => snapshot(page)).toEqual(before)
-  // 使用实际导航切换Vue路由，覆盖组件卸载/重建，区别于单纯重新请求数据。
+  // 通过真实导航覆盖图谱组件的卸载和重新挂载。
   for (const name of ['我的收藏', '知识图谱']) {
     const menu = page.getByRole('button', { name: '打开导航', exact: true })
     if (await menu.isVisible()) await menu.click()
@@ -199,10 +200,17 @@ test('资料新增归档自动同步，无变化时不重复读取图谱', async
   const response = await page.request.post('/api/captures', { multipart: { text: 'Rerank 自动同步 ' + info.project.name } })
   const added = await response.json()
   await expect.poll(async () => (await (await page.request.get('/api/records/' + added.id)).json()).status, { timeout: 15000 }).toBe('completed')
+  const refresh = page.waitForResponse(r => new URL(r.url()).pathname === '/api/graph' && r.ok())
   await checkStatus()
+  const received = await (await refresh).json() as GraphData
   await expect.poll(() => page.locator('.graph-canvas').evaluate((el, id) => (el as GraphElement)._cyreg.cy.getElementById('record:' + id).length, added.id)).toBe(1)
   const expanded = await snapshot(page)
-  for (const node of before.nodes) expect(expanded.nodes.find(item => item.id === node.id)).toEqual(node)
+  const returnedIds = new Set(received.nodes.map(node => node.id))
+  expect(expanded.nodes.map(node => node.id).sort()).toEqual([...returnedIds].sort())
+  // 最近收藏的起点数量有上限。挤出查询范围的节点会移除，仍在图中的节点保留坐标。
+  const retained = before.nodes.filter(node => returnedIds.has(node.id))
+  expect(retained.length).toBeGreaterThan(0)
+  for (const node of retained) expect(expanded.nodes.find(item => item.id === node.id)).toEqual(node)
   expect(expanded.pan).toEqual(before.pan); expect(expanded.zoom).toBe(before.zoom)
   await page.request.post('/api/records/' + added.id + '/archive')
   await checkStatus()

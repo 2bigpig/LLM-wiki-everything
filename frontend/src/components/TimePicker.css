@@ -1,0 +1,17 @@
+.time-picker { position:relative; min-width:0; }
+.time-input { position:relative; margin-top:8px; }
+.time-input input { margin-top:0; padding-right:42px; font-variant-numeric:tabular-nums; }
+.time-input input[aria-invalid='true'] { border-color:var(--danger); }
+.time-input > button { position:absolute; inset:1px 1px 1px auto; width:38px; display:grid; place-items:center; border-radius:0 7px 7px 0; color:var(--secondary); }
+.time-input > button:hover { background:var(--surface); color:var(--accent); }
+.time-error { margin:6px 0 0; font-size:12px; color:var(--danger); line-height:1.5; }
+.time-wheel-panel { position:absolute; top:100%; left:0; right:0; z-index:5; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:8px 4px; background:var(--paper); border:1px solid var(--line-strong); border-radius:8px; }
+.wheel-caption { display:block; text-align:center; font-size:12px; color:var(--muted); }
+.wheel-window { position:relative; }
+.wheel-window::before { content:''; position:absolute; top:72px; left:2px; right:2px; height:36px; background:var(--accent-soft); border-radius:4px; pointer-events:none; }
+.wheel-column { position:relative; height:180px; padding:72px 0; overflow-y:auto; scroll-snap-type:y mandatory; overscroll-behavior:contain; scrollbar-width:none; }
+.wheel-column::-webkit-scrollbar { display:none; }
+.wheel-option { height:36px; display:grid; place-items:center; scroll-snap-align:center; color:var(--secondary); cursor:pointer; }
+.wheel-option[aria-selected='true'] { color:var(--accent); font-weight:500; }
+.wheel-done { grid-column:1 / -1; padding:6px; color:var(--accent); }
+@media(pointer:coarse) { .time-input > button { width:44px; }.time-input input { padding-right:46px; }.wheel-done { min-height:44px; } }

@@ -1,11 +1,11 @@
 import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
+import react from '@vitejs/plugin-react'
 import { loadProjectConfig } from './project-config'
 
 const config = loadProjectConfig()
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [react()],
   // 禁用 Vite 自动加载 .env；浏览器构建不需要服务端密钥。
   envDir: false,
   preview: { host: config.host, port: config.port, strictPort: true,

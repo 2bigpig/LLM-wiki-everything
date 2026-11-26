@@ -28,7 +28,7 @@ services:
   api_host: 127.0.0.1
   api_port: 8000
   frontend_host: 127.0.0.1
-  frontend_port: 5173
+  frontend_port: 18173
   # 自动允许 localhost / 127.0.0.1 的前端端口，此处仅补充其他来源。
   extra_cors_origins: []
   model_bind_host: 127.0.0.1

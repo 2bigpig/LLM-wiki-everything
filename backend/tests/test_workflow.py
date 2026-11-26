@@ -50,7 +50,8 @@ def fake_complete(run_id, stage, instruction, payload, schema):
                         {
                             "heading": "关键知识",
                             "content": "综合已有候选重排序资料。",
-                            "source_ids": [s["id"] for s in payload["sources"]],
+                            # 同一个浏览器测试库会持续积累引用；保留新证据并遵守单节上限。
+                            "source_ids": [s["id"] for s in payload["sources"]][-30:],
                         }
                     ],
                 }

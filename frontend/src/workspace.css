@@ -1,0 +1,133 @@
+/* everything 的工作区与 Bencho 颜色共享同一套界面变量。 */
+:root {
+  --canvas: #f5f6f9;
+  --surface: #edf0f5;
+  --paper: #fff;
+  --ink: #182130;
+  --secondary: #45536a;
+  --muted: #59677b;
+  --line: #dce2eb;
+  --line-strong: #c4cfde;
+  --accent: #2454b9;
+  --accent-hover: #1e469e;
+  --accent-soft: #e8efff;
+  --sidebar-width: 224px;
+  --bencho-ink: var(--ink);
+  --bencho-muted: var(--muted);
+  --bencho-line: var(--line);
+  --bencho-surface: var(--paper);
+  --bencho-accent: var(--accent);
+}
+
+.sidebar {
+  background: #f0f2f7;
+}
+.sidebar > nav {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.nav-capture {
+  margin-bottom: 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+.nav-capture svg {
+  color: var(--accent);
+}
+.topbar {
+  background: var(--canvas);
+}
+.brand-mark {
+  border: 1px solid #cbd8f1;
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--paper);
+}
+.nav-item.active {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.global-search {
+  background: var(--paper);
+}
+.page-heading {
+  margin-bottom: 24px;
+}
+.page-heading h1,
+.detail-heading h1 {
+  font-weight: 550;
+}
+.page-heading .eyebrow,
+.detail-heading .eyebrow {
+  color: var(--secondary);
+}
+.record-card {
+  overflow: hidden;
+}
+.record-card .section-title {
+  align-items: start;
+}
+.reading-paper .inference-label {
+  color: var(--accent);
+}
+.graph-workspace {
+  background: var(--paper);
+}
+.route-loading {
+  padding: 24px;
+  color: var(--secondary);
+}
+
+.quick-fields .bencho-picker {
+  margin-top: 8px;
+}
+.quick-fields .bencho-picker > button {
+  min-height: 50px;
+  font-size: 14px;
+}
+.collection-toolbar .bencho-picker > button {
+  min-height: 36px;
+  font-size: 12px;
+}
+.content-dialog {
+  width: min(880px, calc(100vw - 32px));
+  max-height: 90dvh;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  overflow: visible;
+}
+.content-dialog:has(.edit-panel) {
+  width: min(680px, calc(100vw - 32px));
+}
+.content-dialog::backdrop {
+  background: #18213066;
+}
+.task-table-wrapper {
+  max-width: 100%;
+  min-width: 0;
+}
+
+@media (pointer: coarse) {
+  .quick-fields .bencho-picker > button {
+    min-height: 52px;
+    font-size: 16px;
+  }
+  .collection-toolbar .bencho-picker > button {
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .reading-paper .markdown {
+    max-width: 75ch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}

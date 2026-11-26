@@ -1,0 +1,53 @@
+.tst {
+  position: fixed;
+  z-index: 80;
+  bottom: 20px;
+  right: 20px;
+  width: min(360px, calc(100vw - 40px));
+  pointer-events: none;
+}
+.tst-toast {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  transform-origin: center top;
+  background: var(--bencho-surface);
+  border: 1px solid var(--bencho-line);
+  border-radius: 12px;
+  color: var(--bencho-ink);
+  box-shadow: 0 4px 16px rgb(24 33 48 / 8%);
+  pointer-events: auto;
+}
+.tst:not([data-open]) .tst-toast:not([data-front]) {
+  background: var(--surface);
+}
+.tst:not([data-open]) .tst-toast:not([data-front]) > * {
+  visibility: hidden;
+}
+.tst-icon {
+  color: var(--bencho-accent);
+}
+.tst-toast[data-kind='error'] .tst-icon {
+  color: var(--danger);
+}
+.tst-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.tst-x {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+.tst-x:hover {
+  background: var(--surface);
+}
