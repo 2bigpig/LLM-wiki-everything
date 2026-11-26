@@ -71,7 +71,7 @@ export interface CaptureInsight {
   evidence: { source_id: string; quote: string }[]; error: string | null; stale: boolean
 }
 export interface Recognition {
-  links: { url: string; kind: string }[]; body: string; warnings: string[]
+  links: { url: string; kind: string }[]; body: string; share_title?: string; warnings: string[]
   max_links: number; max_attachments: number; max_upload_mb: number
 }
 export interface GraphNode { id: string; kind: string; label: string; href: string }
@@ -113,8 +113,12 @@ export interface BudgetStatus {
 }
 export interface Usage {
   used_tokens: number; limit: number; has_estimates: boolean
-  calls: { id: string; stage: string; model: string; status: string; charged_tokens: number; created_at: string }[]
+  calls: {
+    id: string; stage: string; model: string; status: string; charged_tokens: number; created_at: string
+    connection_id: string | null; operation: string; duration_seconds: number | null
+  }[]
   daily: BudgetStatus
+  stages?: Record<'day' | 'week' | 'month', Record<string, TokenActivityValue>>
   periods: Record<string, { used_tokens: number; actual_tokens: number; estimated_tokens: number }>
   approvals: { id: string; day: string; timezone: string; additional_tokens: number; reason: string; created_at: string }[]
 }

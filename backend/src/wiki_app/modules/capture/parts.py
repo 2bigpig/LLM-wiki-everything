@@ -9,12 +9,12 @@ from sqlalchemy import select
 from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
-from wiki_app.integrations import content_discovery, edge_session, web
+from wiki_app.integrations import content_discovery, ego_session, web
 from wiki_app.integrations.extraction import file_parts, read_part
 from wiki_app.integrations.storage import storage_path
 from wiki_app.models import Attachment, CapturePart, new_id
 
-WAIT_CODES = {"browser_authorization_required", "browser_action_required", "browser_busy", "browser_timeout", "browser_unavailable"}
+WAIT_CODES = {"browser_authorization_required", "browser_action_required", "browser_busy", "browser_timeout", "browser_unavailable", "browser_no_content"}
 
 
 def descriptor(key, kind, label, **payload):
@@ -64,9 +64,9 @@ def discover_input(record, item):
         return values, {**discovered["metadata"], "url": discovered["url"]}, {}
     video_page = is_platform_video(discovered["url"]) or is_douyin(discovered["url"]) or discovered.get("media_expected", False)
     dynamic = discovered["blocked"] or not discovered["text"] and not discovered["images"] or video_page and not discovered["media"]
-    if get_settings().discovery.enabled and dynamic and get_settings().discovery.edge_enabled:
+    if get_settings().discovery.enabled and dynamic and get_settings().discovery.ego_enabled:
         try:
-            rendered = edge_session.call_edge(discovered["url"])
+            rendered = ego_session.call_ego(discovered["url"])
             # 动态页面失败/空壳不能清空静态读取成功的正文和图片。
             for name in ("text", "media", "images", "subtitles", "metadata", "url", "media_expected"):
                 if rendered.get(name):
@@ -122,7 +122,7 @@ def read_content_part(record, item, part, credentials):
         from wiki_app.integrations.platform_video import parse_vtt
 
         body, _, _ = web.fetch_bytes(payload["url"], accepted=("text/vtt", "text/plain", "application/octet-stream"),
-            headers_for_url=edge_session.scoped_headers(credentials.get("cookies", []), credentials.get("user_agent")))
+            headers_for_url=ego_session.scoped_headers(credentials.get("cookies", []), credentials.get("user_agent")))
         segments = parse_vtt(body.decode("utf-8-sig", errors="replace"))
         raw = [{"text": s["text"], "method": "platform_subtitles", "locator": {
             **payload.get("locator", {}), "start": s["start"], "end": s["end"]}} for s in segments
@@ -149,7 +149,7 @@ def read_content_part(record, item, part, credentials):
         # 仅接收真正图片，Pillow随后再次验证解码、像素与格式。
         body, _, _ = web.fetch_bytes(payload["url"], max_bytes=min(get_settings().web_max_bytes,
             get_settings().discovery.download_max_bytes), accepted=("image/",),
-            headers_for_url=edge_session.scoped_headers(credentials.get("cookies", []), credentials.get("user_agent")))
+            headers_for_url=ego_session.scoped_headers(credentials.get("cookies", []), credentials.get("user_agent")))
         key = f"derived/{record.id}/content-images/{hashlib.sha256(body).hexdigest()}.png"
         path = storage_path(key)
         path.parent.mkdir(parents=True, exist_ok=True)

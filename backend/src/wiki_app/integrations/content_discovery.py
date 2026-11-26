@@ -11,7 +11,7 @@ from lxml import html as lhtml
 
 from wiki_app.config import get_settings
 from wiki_app.integrations.link_preview import PageMetadata, is_douyin
-from wiki_app.modules.capture.rules import link_identity
+from wiki_app.modules.capture.rules import link_identity, strip_douyin_share
 
 SHARE_TEMPLATE = re.compile(r"(?:打开|复制|长按).{0,24}(?:抖音|小红书|快手|浏览器)|(?:抖音|小红书).{0,16}(?:观看|查看)|https?://", re.I)
 
@@ -30,6 +30,7 @@ def user_body(text: str, has_links: bool) -> str:
     """剔除已知整行平台分享包装；原始输入仍由Record完整保存。"""
     if not has_links:
         return text
+    text, _ = strip_douyin_share(text)
     return "\n".join(line for line in text.splitlines() if valid_text(line, template=True)
                      and not re.search(r"(?:复制此链接|打开APP|打开看看|分享给你|在抖音记录美好生活)|"
                                        r"^\s*\d{1,2}[.:：]\d{1,2}\s+.*(?:[:：]/|[A-Za-z]/|#)", line, re.I))

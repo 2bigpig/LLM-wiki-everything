@@ -1,6 +1,6 @@
 """复用现有 Worker 的每日时段调度；等待不占消费者，不创建调用或预算预留。"""
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -24,7 +24,7 @@ class ScheduleDeferred(AppError):
     def __init__(self, scheduled_for, policy):
         self.scheduled_for = scheduled_for
         local = scheduled_for.astimezone(ZoneInfo(policy.timezone))
-        super().__init__(f"等待 LLM 执行时段，预计 {local:%m-%d %H:%M}（{policy.timezone}）继续。", WAITING, 409)
+        super().__init__(f"等待 LLM 执行时段，预计 {local:%m-%d %H:%M}（北京时间）继续。", WAITING, 409)
 
 
 def read_policy(session):
@@ -37,7 +37,7 @@ def is_open(policy, current):
     if not policy.enabled:
         return True
     value = current.astimezone(ZoneInfo(policy.timezone)).strftime("%H:%M")
-    return policy.start <= value < policy.end if policy.start < policy.end else value >= policy.start or value < policy.end
+    return any(window.contains(value) for window in policy.windows)
 
 
 def next_open(policy, current):
@@ -46,12 +46,14 @@ def next_open(policy, current):
         return current
     zone = ZoneInfo(policy.timezone)
     local = current.astimezone(zone)
-    hour, minute = map(int, policy.start.split(":"))
-    candidate = datetime(local.year, local.month, local.day, hour, minute, tzinfo=zone).astimezone(timezone.utc)
-    if candidate <= current:
-        day = local.date() + timedelta(days=1)
-        candidate = datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).astimezone(timezone.utc)
-    return candidate
+    candidates = []
+    for window in policy.windows:
+        hour, minute = map(int, window.start.split(":"))
+        candidate = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if candidate <= local:
+            candidate += timedelta(days=1)
+        candidates.append(candidate.astimezone(timezone.utc))
+    return min(candidates)
 
 
 def may_continue(policy, target, current):
@@ -78,6 +80,8 @@ def refresh_waiting(session, policy, current):
         ProcessingRun.version == Record.version, ProcessingRun.status.in_(("queued", "running", WAITING)))
     insight_query = select(CaptureInsight).join(Record).where(Record.archived.is_(False),
         CaptureInsight.version == Record.version, CaptureInsight.status.in_(("pending", WAITING)))
+    open_now = is_open(policy, current)
+    scheduled_for = None
     # 窗口内所有待办同时入批，而非仅让已开始请求的任务在窗口结束后继续。
     for rows, ready in ((session.scalars(run_query), "queued"), (session.scalars(insight_query), "pending")):
         for target in rows:
@@ -85,16 +89,18 @@ def refresh_waiting(session, policy, current):
             if created.tzinfo is None:
                 created = created.replace(tzinfo=timezone.utc)
             # 扫描跨过边界时，不把扫描开始后才提交的任务算入旧批次。
-            if created <= current and is_open(policy, current) and policy.enabled and policy.end_policy == "finish_batch" and target.llm_admitted_at is None:
+            if created <= current and open_now and policy.enabled and policy.end_policy == "finish_batch" and target.llm_admitted_at is None:
                 target.llm_admitted_at = current
             if target.status == WAITING:
-                if may_continue(policy, target, current):
+                if open_now or policy.end_policy == "finish_batch" and target.llm_admitted_at is not None:
                     target.status, target.scheduled_for, target.error = ready, None, None
                     if isinstance(target, ProcessingRun):
                         record = session.get(Record, target.record_id)
                         record.status = ready
                 else:
-                    target.scheduled_for = next_open(policy, current)
+                    if scheduled_for is None:
+                        scheduled_for = next_open(policy, current)
+                    target.scheduled_for = scheduled_for
                     target.error = ScheduleDeferred(target.scheduled_for, policy).message
 
 

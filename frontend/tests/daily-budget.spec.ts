@@ -18,7 +18,7 @@ test('日预算警报、累计统计及人工追加审批可用，重复点击�
   await expect(region.getByRole('alert')).toContainText('需要人工处理')
   await expect(page.getByRole('link', { name: '处理今日额度' })).toBeVisible()
   for (const label of ['今日', '本周', '本月', '本年', '累计']) await expect(region.locator('dt', { hasText: label })).toBeVisible()
-  await page.locator('.advanced-settings > summary').click()
+  await page.getByText('历史调用', { exact: true }).click()
   await expect(page.getByRole('heading', { name: '用途分配', exact: true })).toHaveCount(0)
   await region.getByRole('button', { name: '审批当天追加额度' }).click()
   await region.getByLabel('追加 Tokens', { exact: true }).fill('200000')

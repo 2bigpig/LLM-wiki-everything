@@ -1,18 +1,26 @@
 import { useEffect, useRef, Fragment } from 'react'
 import { useLiveValue, afterPaint, classes } from '../../reactSupport'
-import { ApiError, api, date, post } from '../../api'
+import { ApiError, api, post } from '../../api'
 import { useAppState } from '../../state'
 import { Picker } from '../../components/bencho/picker/Picker'
 import SecretInput from '../../components/SecretInput'
 import type { Connection, Overview } from './types'
 import './QuickModelSetup.css'
 export default function QuickModelSetup(
-  props: { data: Overview } & { onChanged: () => void },
+  props: {
+    data: Overview
+    onChanged: () => void
+    managing: boolean
+    onManage: () => void
+  },
 ) {
   const { invalidate, notify } = useAppState()
 
   const editing = useLiveValue(false)
   const busy = useLiveValue(false)
+  const switching = useLiveValue(false)
+  const choice = useLiveValue('')
+  const activateAfterTest = useLiveValue(true)
   const error = useLiveValue('')
   const stage = useLiveValue(-1)
   const provider = useLiveValue('')
@@ -23,6 +31,8 @@ export default function QuickModelSetup(
   const editAddress = useLiveValue(false)
   const providerInput = useRef<HTMLButtonElement>(null)
   const connectionId = useLiveValue('')
+  const reuseId = useLiveValue('')
+  const reuseEndpoint = useLiveValue(0)
   const modelId = useLiveValue('')
   const savedTarget = useLiveValue('')
   const savedModel = useLiveValue('')
@@ -34,7 +44,7 @@ export default function QuickModelSetup(
   const uncertainName = useRef('')
   const uncertainTarget = useRef('')
   const uncertainModel = useRef('')
-  const steps = ['保存连接', '保存模型', '测试 JSON', '启用默认模型']
+  const steps = ['保存连接', '保存模型', '测试 JSON', activateAfterTest.current ? '启用默认模型' : '完成添加']
   const selected = () =>
     props.data.presets.find((p) => p.id === provider.current)
   const local = () =>
@@ -57,7 +67,17 @@ export default function QuickModelSetup(
     currentConnection()?.enabled &&
     current()?.endpoint_version === currentConnection()?.endpoint_version
   const currentProbe = () => current()?.probes.find((p) => p.kind === 'json')
-  const showForm = () => editing.current || !current()
+  const reusable = props.data.connections.filter(connection =>
+    connection.enabled && !connection.read_only && connection.protocol !== 'bge' &&
+    props.data.presets.some(preset => preset.id === connection.provider && preset.protocol === connection.protocol),
+  )
+  const available = props.data.models.filter((profile) =>
+    profile.kind === 'llm' && profile.enabled && props.data.connections.some((connection) =>
+      connection.id === profile.connection_id && connection.enabled &&
+      connection.endpoint_version === profile.endpoint_version,
+    ),
+  )
+  const showForm = () => editing.current || (!current() && !available.length)
   const connectionName = () =>
     `${selected()?.name || '模型'} ${draftTag.current}`
   function chooseProvider() {
@@ -70,11 +90,13 @@ export default function QuickModelSetup(
     stage.current = -1
   }
   async function start() {
+    activateAfterTest.current = !current()
     provider.current = ''
     address.current = ''
     key.current = ''
     model.current = ''
     connectionId.current = ''
+    reuseId.current = ''
     modelId.current = ''
     savedTarget.current = ''
     savedModel.current = ''
@@ -87,6 +109,21 @@ export default function QuickModelSetup(
     editing.current = true
     await afterPaint()
     providerInput.current?.focus()
+  }
+  function reuseConnection(id: string) {
+    const row = reusable.find(connection => connection.id === id)
+    reuseId.current = row?.id || ''
+    provider.current = row?.provider || ''
+    chooseProvider()
+    if (row) {
+      address.current = row.base_url
+      reuseEndpoint.current = row.endpoint_version
+      rememberConnection(row)
+    } else {
+      connectionId.current = ''
+      savedTarget.current = ''
+      savedKey.current = false
+    }
   }
   function cancel() {
     key.current = ''
@@ -113,7 +150,7 @@ export default function QuickModelSetup(
         )
         if (!row)
           throw new Error(
-            '暂未查到保存结果。请稍后再次核对，或在高级设置中检查；不会自动重复创建。',
+            '暂未查到保存结果。请稍后再次核对，或在模型管理中检查；不会自动重复创建。',
           )
         rememberConnection(row)
       } else {
@@ -125,7 +162,7 @@ export default function QuickModelSetup(
         )
         if (!row)
           throw new Error(
-            '暂未查到模型。请稍后再次核对，或在高级设置中检查；不会自动重复创建。',
+            '暂未查到模型。请稍后再次核对，或在模型管理中检查；不会自动重复创建。',
           )
         modelId.current = row.id
         savedModel.current = ''
@@ -146,6 +183,26 @@ export default function QuickModelSetup(
   function ambiguous(e: unknown) {
     return e instanceof ApiError && (e.status === 0 || e.status >= 500)
   }
+  async function selectModel() {
+    const id = choice.current
+    if (switching.current || !available.some(model => model.id === id)) return
+    switching.current = true
+    error.current = ''
+    try {
+      await api('/model-settings/bindings', {
+        method: 'PUT',
+        body: JSON.stringify({ bindings: { default: id } }),
+      })
+      choice.current = ''
+      invalidate()
+      notify('已切换默认模型，对新任务生效。')
+    } catch (e) {
+      handleError(e)
+    } finally {
+      props.onChanged()
+      switching.current = false
+    }
+  }
   async function submit() {
     if (busy.current || uncertain.current) return
     if (!selected()) {
@@ -153,6 +210,7 @@ export default function QuickModelSetup(
       providerInput.current?.focus()
       return
     }
+    editing.current = true
     busy.current = true
     error.current = ''
     try {
@@ -167,15 +225,18 @@ export default function QuickModelSetup(
         (c) => c.id === connectionId.current,
       )
       if (connectionId.current && (!existing || !existing.enabled))
-        throw new Error('连接已停用或移除。请在高级设置检查，或重新开始配置。')
-      const connectionChanged =
+        throw new Error('连接已停用或移除。请在模型管理中检查，或重新开始配置。')
+      // 复用的连接可能有其他模型在用，添加模型时不修改连接及密钥。
+      if (reuseId.current && existing?.endpoint_version !== reuseEndpoint.current)
+        throw new Error('所选连接的地址已变更，请取消后重新选取连接。')
+      const connectionChanged = !reuseId.current && (
         !existing ||
         JSON.stringify([
           existing.provider,
           existing.protocol,
           existing.base_url,
         ]) !== target() ||
-        !!key.current
+        !!key.current)
       let row = existing
       if (connectionChanged) {
         testedRevision.current = ''
@@ -225,7 +286,7 @@ export default function QuickModelSetup(
         modelId.current &&
         !latest.models.find((m) => m.id === modelId.current)?.enabled
       )
-        throw new Error('模型已停用，请在高级设置检查。')
+        throw new Error('模型已停用，请在模型管理中检查。')
       if (!modelId.current || savedModel.current !== signature) {
         testedRevision.current = ''
         try {
@@ -283,16 +344,21 @@ export default function QuickModelSetup(
         testedRevision.current = ''
         throw new Error('配置在测试期间已变更或停用，请检查后重新测试。')
       }
-      await api('/model-settings/bindings', {
-        method: 'PUT',
-        body: JSON.stringify({ bindings: { default: modelId.current } }),
-      })
+      if (activateAfterTest.current) {
+        await api('/model-settings/bindings', {
+          method: 'PUT',
+          body: JSON.stringify({ bindings: { default: modelId.current } }),
+        })
+      }
       stage.current = 4
       key.current = ''
       editing.current = false
+      choice.current = ''
       props.onChanged()
       invalidate()
-      notify('模型已通过 JSON 测试，已设为默认模型。')
+      notify(activateAfterTest.current
+        ? '模型已通过 JSON 测试，已设为默认模型。'
+        : '模型已通过 JSON 测试，可在模型选择中切换。')
     } catch (e) {
       handleError(e)
       props.onChanged()
@@ -327,6 +393,12 @@ export default function QuickModelSetup(
   const viewCurrentValid = currentValid()
   const viewCurrentProbe = currentProbe()
   const viewShowForm = showForm()
+  const manage = (
+    <button type="button" className="text-link" aria-expanded={props.managing}
+      aria-controls="model-management" onClick={props.onManage}>
+      {props.managing ? '收起管理' : '管理模型'}
+    </button>
+  )
   return (
     <>
       <section
@@ -336,28 +408,45 @@ export default function QuickModelSetup(
       >
         {!viewShowForm ? (
           <div className="connected-summary">
-            <div>
-              <span className="subtle">当前默认模型</span>
-              <h2>{viewCurrent?.model}</h2>
-              <p>
-                {viewCurrentConnection?.name} ·{' '}
-                {viewCurrentValid ? '已启用' : '配置不可用'}
-              </p>
+            <div className="section-title">
+              <h2>模型选择</h2>
+              <div className="model-heading-actions">
+                {manage}
+                <button className="button small" disabled={switching.current} onClick={start}>新增模型</button>
+              </div>
             </div>
-            <button className="button" disabled={viewBusy} onClick={start}>
-              更换模型
-            </button>
-            {!viewCurrentValid ? (
-              <p className="error-panel">
-                模型或连接已停用，或服务地址已变更。请更换模型，或展开高级设置检查。
-              </p>
-            ) : (
-              <p className="subtle">
-                {viewCurrentProbe
-                  ? `最近 JSON 测试：${viewCurrentProbe.succeeded ? '通过' : '未通过'} · ${date(viewCurrentProbe.created_at)}`
-                  : '尚未验证 JSON 能力，可在高级设置中测试'}
-              </p>
+            {viewCurrent && (
+              <div className="active-model">
+                <span className="subtle">当前默认模型</span>
+                <h3>{viewCurrent.model}</h3>
+                <p className="subtle">{viewCurrentConnection?.name || '连接不可用'} · {viewCurrentValid ? '已启用' : '配置不可用'}
+                  {viewCurrentValid && viewCurrentProbe
+                    ? ' · JSON 测试' + (viewCurrentProbe.succeeded ? '通过' : '未通过')
+                    : ''}
+                </p>
+              </div>
             )}
+            <div className="model-select-row">
+              <Picker label="选择已保存模型"
+                placeholder={available.length ? '选择已保存模型' : '暂无可用模型'}
+                value={choice.current || (viewCurrentValid ? viewCurrent?.id : '') || ''}
+                disabled={!available.length || switching.current}
+                options={available.map(model => ({
+                  id: model.id,
+                  label: model.name + ' · ' + (props.data.connections.find(c => c.id === model.connection_id)?.name || ''),
+                }))}
+                onValueChange={id => { choice.current = id; error.current = '' }} />
+              <button className="button small"
+                disabled={switching.current || !choice.current || choice.current === viewCurrent?.id ||
+                  !available.some(model => model.id === choice.current)}
+                onClick={selectModel}>
+                {switching.current ? '正在切换…' : '设为当前'}
+              </button>
+            </div>
+            {!viewCurrentValid && viewCurrent && (
+              <p className="error-panel">当前模型或连接不可用，请选择其他模型或检查模型配置。</p>
+            )}
+            {viewError && <p className="error-panel" role="alert">{viewError}</p>}
           </div>
         ) : (
           <form
@@ -367,59 +456,72 @@ export default function QuickModelSetup(
             }}
           >
             <div className="quick-heading">
-              <h2>接通你的整理模型</h2>
-              <span className="subtle">保存后对新任务生效</span>
+              <h2>{viewCurrent || available.length ? '新增模型' : '接入模型'}</h2>
+              {manage}
             </div>
             <fieldset disabled={viewBusy || !!viewUncertain}>
-              <div className="quick-fields">
-                <div className="field">
-                  <span>厂商</span>
-                  <Picker
-                    triggerRef={providerInput}
-                    label="厂商"
-                    placeholder="选择厂商或本地服务"
-                    value={viewProvider}
-                    required
-                    disabled={viewBusy || !!viewUncertain}
-                    options={props.data.presets.map((preset) => ({
-                      id: preset.id,
-                      label: preset.name,
-                    }))}
-                    onValueChange={(value) => {
-                      provider.current = value
-                      chooseProvider()
-                    }}
-                  />
+              {editing.current && reusable.length > 0 && (
+                <div className="field reuse-connection">
+                  <span>模型连接</span>
+                  <Picker label="模型连接" value={reuseId.current || 'new'}
+                    disabled={viewBusy || !!viewUncertain || !!modelId.current || (!!connectionId.current && !reuseId.current)}
+                    options={[{ id: 'new', label: '新建连接' }, ...reusable.map(row => ({ id: row.id, label: row.name }))]}
+                    onValueChange={reuseConnection} />
                 </div>
-                <label className="field">
-                  API Key
-                  {viewLocal ? (
-                    <span className="field-note">可免密</span>
-                  ) : null}
-                  <SecretInput
-                    value={viewKey}
-                    aria-label="API Key"
-                    autoComplete="new-password"
-                    required={viewNeedsKey}
-                    placeholder={
-                      viewSavedKey
-                        ? '已安全保存，留空继续使用'
-                        : viewLocal
-                          ? '免密服务留空'
-                          : '填写厂商提供的 API Key'
-                    }
-                    onValueChange={(value) => {
-                      key.current = value
-                    }}
-                  />
-                </label>
+              )}
+              <div className="quick-fields">
+                {!reuseId.current && (
+                  <>
+                    <div className="field">
+                      <span>厂商</span>
+                      <Picker
+                        triggerRef={providerInput}
+                        label="厂商"
+                        placeholder="选择厂商"
+                        value={viewProvider}
+                        required
+                        disabled={viewBusy || !!viewUncertain}
+                        options={props.data.presets.map((preset) => ({
+                          id: preset.id,
+                          label: preset.name,
+                        }))}
+                        onValueChange={(value) => {
+                          provider.current = value
+                          chooseProvider()
+                        }}
+                      />
+                    </div>
+                    <label className="field">
+                      API Key
+                      {viewLocal ? (
+                        <span className="field-note">可免密</span>
+                      ) : null}
+                      <SecretInput
+                        value={viewKey}
+                        aria-label="API Key"
+                        autoComplete="new-password"
+                        required={viewNeedsKey}
+                        placeholder={
+                          viewSavedKey
+                            ? '已安全保存，留空继续使用'
+                            : viewLocal
+                              ? '免密服务留空'
+                              : '输入 API Key'
+                        }
+                        onValueChange={(value) => {
+                          key.current = value
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
                 <label className="field">
                   模型 ID
                   <input
                     value={viewModel}
                     required
                     maxLength={200}
-                    placeholder="填写模型名或部署 ID"
+                    placeholder="模型名或部署 ID"
                     onChange={(event) => {
                       model.current = event.currentTarget.value
                     }}
@@ -428,7 +530,7 @@ export default function QuickModelSetup(
               </div>
               {viewSelected ? (
                 <Fragment>
-                  {viewExplicitAddress || viewEditAddress ? (
+                  {reuseId.current ? null : viewExplicitAddress || viewEditAddress ? (
                     <label className="field address-field">
                       服务地址
                       <input
@@ -488,6 +590,13 @@ export default function QuickModelSetup(
                 </button>
               </div>
             ) : null}
+            {viewCurrent && (
+              <label className="schedule-toggle activate-option">
+                <input type="checkbox" checked={activateAfterTest.current} disabled={viewBusy}
+                  onChange={event => { activateAfterTest.current = event.currentTarget.checked }} />
+                测试通过后设为默认
+              </label>
+            )}
             <div className="quick-actions">
               <button
                 className="button primary"
@@ -495,9 +604,9 @@ export default function QuickModelSetup(
                   viewBusy || !!viewUncertain || !props.data.credential_ready
                 }
               >
-                {viewBusy ? steps[viewStage] + '…' : '测试并启用'}
+                {viewBusy ? steps[viewStage] + '…' : activateAfterTest.current ? '测试并启用' : '测试并添加'}
               </button>
-              {viewCurrent ? (
+              {viewCurrent || available.length ? (
                 <button
                   type="button"
                   className="button ghost"

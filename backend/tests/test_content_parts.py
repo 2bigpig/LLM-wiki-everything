@@ -22,7 +22,8 @@ from test_workflow import fake_complete
 from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
-from wiki_app.integrations import content_discovery, edge_session, extraction, media_download, web
+from wiki_app.integrations import content_discovery, ego_session, extraction, media_download, web
+from wiki_app.integrations.ego_monitor import EgoConnectionMonitor
 from wiki_app.integrations.media import command, probe
 from wiki_app.integrations.storage import storage_path
 from wiki_app.models import Attachment, CaptureInput, CapturePart, Record, Source, new_id
@@ -137,6 +138,21 @@ def test_docx_embedded_images_once_and_retry_keeps_text(client, monkeypatch):
     assert len(image['locator']['positions']) == 2
 
 
+def test_douyin_share_wrapper_supplies_title_without_becoming_evidence(client):
+    wrapper = ("&#x20;\n2.00 teo:/ :3pm 05/20 i@C.Ul 从零开始搭建量化策略 # 知识分享 # 股票 "
+               "复制此链接，打开Dou音搜索，直接观看。 https://v.douyin.com/known/")
+    result = client.post("/api/captures", data={"text": wrapper})
+    assert result.status_code == 201
+    record = result.json()
+    assert record["title"] == "从零开始搭建量化策略"
+    detail = client.get("/api/records/" + record["id"]).json()
+    assert detail["content"] == wrapper
+    assert [item["kind"] for item in detail["inputs"]] == ["url"]
+    note = "08:30 量化策略的实验安排。"
+    parsed = client.post("/api/captures/recognize", json={"text": note + "\n" + wrapper}).json()
+    assert parsed["body"] == note and parsed["share_title"] == record["title"]
+
+
 def test_metadata_only_and_share_wrapper_never_trigger_llm(client, monkeypatch):
     monkeypatch.setattr(web, 'fetch_html', lambda url: ('<html><head><title>视频标题</title>'
         '<meta property="og:title" content="视频标题"></head><body></body></html>', url))
@@ -149,10 +165,10 @@ def test_metadata_only_and_share_wrapper_never_trigger_llm(client, monkeypatch):
 
 
 def test_login_failure_keeps_caption_and_can_retry_discovery(client, configure, monkeypatch):
-    configure(discovery={'edge_enabled': True})
+    configure(discovery={'ego_enabled': True})
     monkeypatch.setattr(web, 'fetch_html', lambda url: ('<article>Rerank 真实作者配文。</article>', url))
-    monkeypatch.setattr(edge_session, 'call_edge', lambda url: (_ for _ in ()).throw(
-        AppError('请先授权Edge。', 'browser_authorization_required')))
+    monkeypatch.setattr(ego_session, 'call_ego', lambda url: (_ for _ in ()).throw(
+        AppError('请先在 Ego Lite 登录。', 'browser_authorization_required')))
     monkeypatch.setattr(media_download, 'download_media', lambda *a, **kw: (_ for _ in ()).throw(
         AppError('媒体需要登录。', 'media_download_failed')))
     monkeypatch.setattr(graph.llm, 'complete', fake_complete)
@@ -164,80 +180,105 @@ def test_login_failure_keeps_caption_and_can_retry_discovery(client, configure, 
     assert pending['status'] == 'waiting_browser'
 
 
-def test_edge_disconnect_only_closes_own_page(monkeypatch):
-    from playwright.sync_api import sync_playwright
-
-    del sync_playwright
-    mock = MagicMock()
-    browser = mock.return_value.__enter__.return_value.chromium.connect_over_cdp.return_value
-    context = MagicMock()
-    browser.contexts = [context]
-    page = context.new_page.return_value
-    page.url = 'https://example.com/article'
-    page.content.return_value = '<article>正文<video src="https://cdn.example.com/a.mp4"></video></article>'
-    page.evaluate.return_value = 'test-UA'
-    context.cookies.return_value = []
-    monkeypatch.setattr('playwright.sync_api.sync_playwright', mock)
-    monkeypatch.setattr(web, 'public_address', lambda *a: '93.184.216.34')
-    result = edge_session.inspect_page('https://example.com/article')
-    assert result['media'] == ['https://cdn.example.com/a.mp4']
-    context.cookies.assert_called_once_with(['https://example.com/article', 'https://cdn.example.com/a.mp4'])
-    page.close.assert_called_once()
-    browser.close.assert_not_called()
-    context.close.assert_not_called()
+def test_ego_connection_reads_windows_cli_stderr_without_revealing_details(environment, monkeypatch, configure):
+    configure(discovery={"ego_enabled": True})
+    monkeypatch.setattr(ego_session, "ego_cli", lambda: "ego-browser.exe")
+    monkeypatch.setattr(ego_session, "run_cli", lambda *a: MagicMock(returncode=0, stdout=b"",
+        stderr=b"notice\nEVERYTHING_EGO connected\n"))
+    assert ego_session.probe_connection()["status"] == "connected"
 
 
-@pytest.mark.parametrize('short_link', [False, True])
-def test_edge_waits_for_matching_douyin_detail_and_ignores_recommendation(monkeypatch, short_link):
-    """真实站点用异步详情响应注入视频地址，不能把固定短延时或推荐视频当主内容。"""
-    mock = MagicMock()
-    browser = mock.return_value.__enter__.return_value.chromium.connect_over_cdp.return_value
-    context = MagicMock()
-    browser.contexts = [context]
-    page = context.new_page.return_value
-    page.url = 'https://www.douyin.com/video/123'
-    page.content.return_value = '<title>主视频</title><video src="https://cdn.example.com/recommend.mp4"></video>'
-    page.evaluate.return_value = 'test-UA'
-    context.cookies.return_value = []
-    callbacks = {}
-    page.on.side_effect = lambda event, callback: callbacks.update({event: callback})
+def test_ego_monitor_shares_running_probe_and_retains_timestamp(monkeypatch):
+    entered = threading.Event()
+    release = threading.Event()
+    calls = []
 
-    def response(identifier, *, host='www.douyin.com'):
-        value = MagicMock()
-        value.url = f'https://{host}/aweme/v1/web/aweme/detail/?aweme_id={identifier}'
-        value.status = 200
-        value.body.return_value = json.dumps({'aweme_detail': {'aweme_id': identifier,
-            'desc': '主视频真实配文' if identifier == '123' else '推荐配文',
-            'video': {'play_addr': {'url_list': ['https://cdn.example.com/main.mp4']}},
-            'author': {'nickname': '视频作者', 'private_account_field': '不得带出'},
-            'create_time': 1795000000}}).encode()
-        return value
+    def probe():
+        calls.append(1)
+        entered.set()
+        assert release.wait(2)
 
-    def loaded(*args, **kwargs):
-        if short_link:
-            page.url = 'about:blank'
-            callbacks['response'](response('123'))
-            page.url = 'https://www.douyin.com/video/123'
-        callbacks['response'](response('999'))
-        callbacks['response'](response('123', host='attacker.example'))
-        callbacks['response'](response('123'))
+    monkeypatch.setattr(ego_session, "probe_connection", probe)
 
-    page.goto.side_effect = loaded
-    monkeypatch.setattr('playwright.sync_api.sync_playwright', mock)
-    monkeypatch.setattr(web, 'public_address', lambda *a: '93.184.216.34')
-    result = edge_session.inspect_page('https://v.douyin.com/share' if short_link else page.url)
-    assert result['text'] == '主视频真实配文'
-    assert result['media'] == ['https://cdn.example.com/main.mp4']
-    assert result['metadata']['author'] == '视频作者'
-    assert 'private_account_field' not in json.dumps(result)
-    page.wait_for_function.assert_called_once()
-    page.add_init_script.assert_called_once()
-    page.close.assert_called_once()
-    browser.close.assert_not_called()
+    async def scenario():
+        monitor = EgoConnectionMonitor(True, 60)
+        monitor.start()
+        try:
+            assert await asyncio.to_thread(entered.wait, 2)
+            assert monitor.state["status"] == "checking"
+            manual = asyncio.create_task(monitor.check())
+            await asyncio.sleep(0)
+            release.set()
+            result = await manual
+            assert result == monitor.state and result["status"] == "connected"
+            assert result["checked_at"] is not None and len(calls) == 1
+        finally:
+            release.set()
+            await monitor.close()
+
+    asyncio.run(scenario())
+
+
+def test_ego_monitor_periodically_recovers_a_disconnected_browser(monkeypatch):
+    calls = []
+
+    def probe():
+        calls.append(1)
+        if len(calls) == 1:
+            raise AppError("浏览器未启动。", "browser_unavailable")
+
+    monkeypatch.setattr(ego_session, "probe_connection", probe)
+
+    async def scenario():
+        # 只在测试缩短周期，生产配置最少 15 秒。
+        monitor = EgoConnectionMonitor(True, 0.02)
+        first = await monitor.check()
+        assert first["status"] == "disconnected" and first["checked_at"] is not None
+        monitor.start()
+        try:
+            async with asyncio.timeout(2):
+                while monitor.state["status"] != "connected":
+                    await asyncio.sleep(0.005)
+            assert monitor.state["checked_at"] > first["checked_at"]
+        finally:
+            await monitor.close()
+
+    asyncio.run(scenario())
+
+
+def test_ego_transport_checks_public_ip_and_leaves_redirect_to_browser(monkeypatch, capsys):
+    import sys
+    from io import BytesIO
+
+    fake_input = [
+        {"id": 1, "url": "http://127.0.0.1/a", "method": "GET"},
+        {"id": 2, "url": "https://example.com/a", "method": "GET"},
+    ]
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=BytesIO(
+        "\n".join(json.dumps(line) for line in fake_input).encode())))
+    real_fetch = web.fetch_response
+
+    def guarded_fetch(url, limit, **kwargs):
+        assert not kwargs["follow_redirects"]
+        if url.startswith("http://127."):
+            return real_fetch(url, limit, **kwargs)
+        return b"", url, 302, {"Location": "/public", "Set-Cookie": "a=1\nb=2"}, "utf-8"
+
+    monkeypatch.setattr(web, "fetch_response", guarded_fetch)
+    monkeypatch.setattr(web.socket, "create_connection", lambda *a, **kw: pytest.fail("unexpected network"))
+    ego_session.transport()
+    results = {line["id"]: line["value"] for line in map(json.loads, capsys.readouterr().out.splitlines())}
+    assert results[1]["code"] == "unsafe_url"
+    assert results[2]["status"] == 302
+    assert results[2]["headers"] == [
+        {"name": "Location", "value": "/public"}, {"name": "Set-Cookie", "value": "a=1"},
+        {"name": "Set-Cookie", "value": "b=2"}]
 
 
 def test_cookie_scope_never_crosses_redirect_target():
-    headers = edge_session.scoped_headers([{'name': 'session', 'value': 'test-secret', 'domain': 'example.com',
+    headers = ego_session.scoped_headers([{'name': 'session', 'value': 'test-secret', 'domain': 'example.com',
         'path': '/private', 'secure': True, 'expires': -1}])
     assert headers('https://example.com/private/video')['Cookie'] == 'session=test-secret'
     for url in ('https://evil.example/private', 'https://sub.example.com/private',
@@ -338,24 +379,27 @@ def test_discovery_switch_preserves_text_without_media(client, configure, monkey
     assert [p['kind'] for p in detail['inputs'][0]['parts']] == ['text']
 
 
-def test_edge_hard_timeout_cleans_only_reported_target(environment, monkeypatch, configure):
+def test_ego_timeout_cleans_only_the_named_task_space(environment, monkeypatch, configure):
     import subprocess
+    from pathlib import Path
 
-    configure(discovery={'edge_enabled': True, 'edge_interval_seconds': 0.01})
-    monkeypatch.setattr(edge_session, 'connection_state', lambda: {'status': 'awaiting_authorization'})
-    calls = []
+    configure(discovery={"ego_enabled": True, "ego_interval_seconds": 0.01})
+    monkeypatch.setattr(ego_session, "ego_cli", lambda: "ego-browser.exe")
+    monkeypatch.setattr(web, "public_address", lambda *a: "93.184.216.34")
+    scripts = []
 
-    def execute(command, **kwargs):
-        calls.append(json.loads(kwargs['input']))
-        if len(calls) == 1:
-            raise subprocess.TimeoutExpired(command, 1, output=b'{"owned_target":"our-tab-only"}\n')
-        return MagicMock(returncode=0, stdout=b'{"status":"disconnected"}')
+    def execute(cli, source, timeout):
+        scripts.append(source)
+        if len(scripts) == 1:
+            arguments = json.loads(source.split("await capture(", 1)[1][:-2])
+            Path(arguments["marker"]).write_text("12", encoding="utf-8")
+            raise subprocess.TimeoutExpired(cli, timeout)
+        return MagicMock(returncode=0)
 
-    monkeypatch.setattr(subprocess, 'run', execute)
-    with pytest.raises(AppError) as error:
-        edge_session.call_edge('https://example.com/post')
-    assert error.value.code == 'browser_timeout'
-    assert calls == [{'url': 'https://example.com/post'}, {'close_target': 'our-tab-only'}]
+    monkeypatch.setattr(ego_session, "run_cli", execute)
+    with pytest.raises(AppError, match="超时"):
+        ego_session.call_ego("https://example.com/post")
+    assert len(scripts) == 2 and "s.id === 12" in scripts[1] and 's.ownership === "agent"' in scripts[1]
 
 
 def test_metadata_only_retry_discovers_new_content(client, monkeypatch):

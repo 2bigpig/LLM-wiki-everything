@@ -24,7 +24,7 @@
 
 ## 复合内容发现
 
-`discovery` 控制链接扩展发现：`enabled`开关、`max_media`默认10、`max_images`默认20；`edge_enabled`与连接/读取超时、采集间隔控制已登录Edge；`download_max_bytes`同时受上传大小上限约束。浏览器采集保持单并发，音轨、OCR和预览不受LLM时段限制。修改后重启API/Worker，已有权重卷无需重建。操作与排错见 [统一内容读取](CONTENT_PROCESSING.md)。
+`discovery` 控制链接扩展发现：`enabled`开关、`max_media`默认10、`max_images`默认20；`ego_enabled`、连接／读取超时和采集间隔控制 Ego Lite 读取；`ego_cli`可指定命令行程序的绝对路径，默认自动查找；`download_max_bytes`同时受上传大小上限约束。浏览器采集保持单并发，音轨、OCR和预览不受LLM时段限制。修改后重启API/Worker，已有权重卷无需重建。操作与排错见 [统一内容读取](CONTENT_PROCESSING.md)。
 
 ## 私密配置与旧环境迁移
 
@@ -87,12 +87,14 @@ docker tag llm-wiki-ocr:rollback-v5-20261123 llm-wiki-ocr:latest
 
 ## 运行时模型配置（0003 起）
 
-厂商预设位于 `model_management.provider_presets`，只包含公共连接模板。管理页仅编辑 LLM 连接、模型参数和阶段选择，保存 PostgreSQL；Embedding 与 OCR 为项目固定技术栈，不提供用户替换入口。原 `llm` 参数只用于首次导入，预算上限仍生效。
+厂商预设位于 `model_management.provider_presets`，只包含公共连接模板。管理页仅编辑 LLM 连接、模型参数和默认模型，保存 PostgreSQL；Embedding 与 OCR 为项目固定技术栈，不提供用户替换入口。原 `llm` 参数只用于首次导入，预算上限仍生效。
 
-`model_management.schedule_defaults` 是后台 LLM 每日时段的首次默认值：开关、开始/结束时间、IANA 时区和结束策略。默认关闭；启用后默认 `finish_batch` 完成本批，也可选 `wait_next_window`。页面保存的策略优先并即时生效，只控制后台 LLM，手动测试和本地处理不延迟。
+`model_management.schedule_defaults` 是后台 LLM 每日时段的首次默认值：开关、北京时间执行时段和结束策略。旧设置中的时区字段统一按北京时间处理。兼容旧版 start/end 单时段配置，也可填写 windows 列表，每项包含 start、end。默认关闭；启用后默认 `finish_batch` 完成本批，也可选 `wait_next_window`。页面保存的策略优先并即时生效，只控制后台 LLM，手动测试和本地处理不延迟。
 
 `.env` 新增 `MODEL_CREDENTIAL_KEY`，由 `scripts/prepare-model-settings.ps1` 生成；它是凭据加密主密钥，必须与数据库备份配对保管。`LLM_API_KEY` 仅兼容首次迁移。运行时配置无需重启；主密钥或部署配置变化需重启后端。
 
 Embedding 固定使用项目内置 BGE-M3（1024 维），OCR 使用 PaddleOCR；用户不更换模型。内部向量空间和历史引用继续保留，开发者调整部署时不能混用不兼容的向量。完整说明见 [模型管理](MODEL_MANAGEMENT.md)。
 
-`discovery.edge_connect_timeout_seconds` 默认20秒，给浏览器授权留出时间；`edge_ready_timeout_seconds` 默认10秒，等待社媒主视频地址或匹配详情响应就绪，仍受35秒页面读取预算与助手硬超时限制。不会自动播放或下载浏览器中的文件。
+`discovery.ego_connect_timeout_seconds` 默认 20 秒，用于连接已打开的 Ego Lite；`ego_ready_timeout_seconds` 默认10秒，等待社媒主视频地址或匹配详情响应就绪，仍受35秒页面读取预算与助手硬超时限制。不会自动播放或下载浏览器中的文件。
+
+API 启动时会检查本机 Ego Lite 连接，随后按 `discovery.ego_check_interval_seconds` 更新内存中的状态，默认 60 秒。单次检查受 `discovery.ego_check_timeout_seconds` 限制，默认 5 秒。设置页可立即手动检查，刷新页面时读取缓存及上次检查时间。

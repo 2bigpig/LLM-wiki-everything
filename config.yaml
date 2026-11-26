@@ -101,7 +101,6 @@ model_management:
     enabled: false
     start: '00:30'
     end: '08:30'
-    timezone: Asia/Shanghai
     end_policy: finish_batch
   probe_timeout_seconds: 60
   discovery_limit: 200
@@ -235,12 +234,17 @@ discovery:
   enabled: true
   max_media: 10
   max_images: 20
-  # 连接你现有的已登录Edge，需在浏览器内手动开启并确认授权。
-  edge_enabled: true
-  edge_timeout_seconds: 35
-  edge_connect_timeout_seconds: 20
+  # 复用已打开的 Ego Lite 浏览器和其中的站点登录态。
+  ego_enabled: true
+  # 留空时自动查找已安装的 Ego Lite 命令行程序。
+  ego_cli: null
+  # 后台连通性检查只连接本机 Ego Lite，不访问站点或占用采集锁。
+  ego_check_interval_seconds: 60
+  ego_check_timeout_seconds: 5
+  ego_timeout_seconds: 35
+  ego_connect_timeout_seconds: 20
   # 等待主内容或音视频地址就绪，不以固定短暂延时判定页面为空。
-  edge_ready_timeout_seconds: 10
-  edge_interval_seconds: 3
+  ego_ready_timeout_seconds: 10
+  ego_interval_seconds: 3
   # 同时受max_upload_mb约束；媒体清单与分片经过受控公网出口。
   download_max_bytes: 524288000

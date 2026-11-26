@@ -16,8 +16,15 @@ async function settings(page: Page, empty = false, fail = false) {
       json = { start: '2026-01-01', end: '2026-12-31', today: '2026-11-22', timezone: 'Asia/Shanghai', days,
         prior: { used_tokens: empty ? 0 : 40, actual_tokens: empty ? 0 : 30, estimated_tokens: empty ? 0 : 10, call_count: empty ? 0 : 2 } }
     } else if (path === '/api/usage') {
-      json = { used_tokens: empty ? 0 : 800, limit: 100000000, calls: [], periods: {}, approvals: [],
-        daily: { day: '2026-11-22', timezone: 'Asia/Shanghai', base_limit: 100000000,
+      json = { used_tokens: empty ? 0 : 800, limit: 100000000, calls: [], approvals: [],
+        periods: Object.fromEntries(Object.entries({ day: 800, week: 2150, month: 2150, year: 2150, all: 2190 }).map(([period, amount]) =>
+          [period, { used_tokens: empty ? 0 : amount, actual_tokens: empty ? 0 : amount, estimated_tokens: 0 }])),
+        stages: {
+          day: { analyze: { used_tokens: 500, actual_tokens: 500, estimated_tokens: 0, call_count: 1 },
+            wiki: { used_tokens: 300, actual_tokens: 300, estimated_tokens: 0, call_count: 1 } },
+          week: { analyze: { used_tokens: 1_500, actual_tokens: 1_500, estimated_tokens: 0, call_count: 4 } },
+          month: {},
+        }, daily: { day: '2026-11-22', timezone: 'Asia/Shanghai', base_limit: 100000000,
           approved_tokens: 0, remaining_tokens: 99999200, actual_tokens: empty ? 0 : 800, estimated_tokens: 0, blocked: false } }
     } else if (path === '/api/model-settings') {
       json = { connections: [], models: [], bindings: {}, spaces: [], presets: [], credential_ready: true,
@@ -33,7 +40,7 @@ async function settings(page: Page, empty = false, fail = false) {
   return { chart: page.getByRole('region', { name: 'Token 活动', exact: true }), calls: () => calls }
 }
 
-test('蓝色活动图按日、周、历史累计切换，鼠标键盘可核对真实值', async ({ page }, info) => {
+test('活动按日、周、月和累计切换，阶段卡片与柱状图显示真实用量', async ({ page }, info) => {
   const { chart, calls } = await settings(page)
   await expect(chart.locator('.activity-cell')).toHaveCount(371)
   await expect(chart.locator('.activity-months span')).toHaveText(Array.from({ length: 12 }, (_, index) => `${index + 1}月`))
@@ -54,8 +61,23 @@ test('蓝色活动图按日、周、历史累计切换，鼠标键盘可核对�
   await first.press('End')
   await expect(today).toBeFocused()
   await chart.getByRole('button', { name: '每周', exact: true }).click()
-  await expect(chart.locator('.activity-cell')).toHaveCount(53)
+  await expect(chart.getByRole('group', { name: '每周 Token 用量柱状图' }).locator('.chart-bar')).toHaveCount(12)
   await expect(chart.locator('.activity-detail')).toContainText('2026/11/16–2026/11/22 · 2,150 Tokens')
+  await chart.getByRole('button', { name: '较早周' }).click()
+  await expect(chart.getByRole('button', { name: '较近周' })).toBeEnabled()
+  await chart.getByRole('button', { name: '每月', exact: true }).click()
+  await expect(chart.locator('.chart-label')).toHaveText(Array.from({ length: 12 }, (_, index) => index + 1 + '月'))
+  await expect(chart.getByRole('button', { name: '12月（未来月份）' })).toBeDisabled()
+  await expect(chart.locator('.activity-detail')).toContainText('2026年11月 · 2,150 Tokens')
+  const stages = page.getByRole('region', { name: /^阶段用量/ })
+  await expect(stages.locator('dl > div').filter({ hasText: '分析总结' })).toContainText('500')
+  await stages.getByLabel('阶段用量统计范围').selectOption('week')
+  await expect(stages.locator('dl > div').filter({ hasText: '分析总结' })).toContainText('1,500')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+  await page.screenshot({ path: '../data/plans/settings-dashboard/settings-' + info.project.name + '.png', fullPage: true })
+  await page.setViewportSize({ width: 320, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await chart.getByRole('button', { name: '累计', exact: true }).click()
   await expect(chart.locator('.activity-detail')).toContainText('截至 2026/11/22 · 累计 2,190 Tokens')
   expect(calls()).toBe(2)

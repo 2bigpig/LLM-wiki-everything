@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
+from wiki_app.integrations.ego_monitor import EgoConnectionMonitor
 from wiki_app.logging_config import configure_logging
 from wiki_app.models import ProcessingRun, Record, Relation, WikiPage
 from wiki_app.modules.capture.router import router as capture_router
@@ -33,14 +34,21 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(app: FastAPI):
     configure_logging("api")
     settings = get_settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     logger.info("API 启动 data_dir=%s embeddings_enabled=%s",
                 settings.data_dir.resolve(), settings.embeddings_enabled)
-    yield
-    db.engine.dispose()
+    discovery = settings.discovery
+    monitor = EgoConnectionMonitor(discovery.ego_enabled, discovery.ego_check_interval_seconds)
+    app.state.ego_connection = monitor
+    monitor.start()
+    try:
+        yield
+    finally:
+        await monitor.close()
+        db.engine.dispose()
 
 
 app = FastAPI(title="everything · 个人知识库", version="0.1.0", lifespan=lifespan)

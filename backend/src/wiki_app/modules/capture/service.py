@@ -107,7 +107,9 @@ def create_capture(session, *, text="", url=None, title="", notes="", purpose="a
     parsed = recognize(text)
     primary = normalize_url(url) if url else (parsed["links"][0]["url"] if parsed["links"] else None)
     record = Record(id=new_id(), client_key=client_key, kind="text", title=title.strip() or (
-        parsed["body"].splitlines()[0][:100] if parsed["body"] else files[0].filename if files else primary or "原始输入"
+        parsed["body"].splitlines()[0][:100] if parsed["body"] else parsed["share_title"] or (
+            files[0].filename if files else primary or "原始输入"
+        )
     )[:300], content=text, url=primary, url_key=digest(primary) if primary else None,
         notes=notes, purpose=purpose, version=1)
     session.add(record)

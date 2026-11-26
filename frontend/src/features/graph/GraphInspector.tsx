@@ -6,6 +6,7 @@ import {
   type GraphDetail,
   type GraphEdge,
   type GraphNode,
+  type RecordItem,
   relationLabels,
 } from '../../api'
 import Icon from '../../components/Icon'
@@ -25,6 +26,7 @@ export default function GraphInspector(
     onEdge: (value: GraphEdge) => void
     onSource: (id: string) => void
     onFeedback: (value: string) => void
+    onEdit: (record: RecordItem) => void
   },
 ) {
   const tab = useLiveValue('history')
@@ -228,6 +230,11 @@ export default function GraphInspector(
                   </p>
                 ) : null}
                 <div className="graph-detail-actions">
+                  {props.detail.record && !props.detail.record.archived && (
+                    <button className="text-link" onClick={() => props.onEdit(props.detail!.record!)}>
+                      编辑收藏
+                    </button>
+                  )}
                   {viewTargetRecord ? (
                     <Link to={viewTargetRecord} className="text-link">
                       {props.node.kind === 'wiki' ? '打开 Wiki' : '打开收藏'}
@@ -310,6 +317,9 @@ export default function GraphInspector(
                           <Link to={'/records/' + record.id}>
                             {record.title}
                           </Link>
+                          {props.node?.kind === 'resource' && !record.archived && (
+                            <button className="text-link" onClick={() => props.onEdit(record)}>编辑此收藏</button>
+                          )}
                           {record.notes ? <p>{record.notes}</p> : null}
                           {record.archived ? (
                             <span className="graph-meta">已归档</span>

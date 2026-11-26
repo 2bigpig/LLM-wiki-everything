@@ -80,10 +80,37 @@ def test_default_and_invalid_policy(management):
     client = management
     result = client.get('/api/model-settings/schedule').json()
     assert result['policy']['enabled'] is False
+    assert result['policy']['timezone'] == 'Asia/Shanghai'
     assert result['policy']['end_policy'] == 'finish_batch'
-    for bad in (policy(end="00:30"), policy(start="26:00"), policy(timezone="not-a-zone"),
-                policy(end_policy="unknown")):
+    for bad in (policy(end="00:30"), policy(start="26:00"),
+                policy(end_policy="unknown"), policy(windows=[]),
+                policy(windows=[{"start": "22:00", "end": "06:00"}, {"start": "05:00", "end": "12:00"}])):
         assert client.put('/api/model-settings/schedule', json=bad).status_code == 422
+
+
+def test_multiple_windows_resume_at_the_nearest_slot(management, monkeypatch):
+    windows = [{"start": "22:00", "end": "06:00"}, {"start": "12:00", "end": "14:00"}]
+    clock, requests, _ = setup(management, monkeypatch, at(6), windows=windows, end_policy="wait_next_window")
+    payload = {"enabled": True, "end_policy": "wait_next_window", "windows": windows}
+    assert management.put("/api/model-settings/schedule", json=payload).status_code == 200
+    legacy = management.put("/api/model-settings/schedule", json={**payload, "timezone": "UTC"}).json()
+    assert legacy["policy"]["timezone"] == "Asia/Shanghai"
+    value = management.get("/api/model-settings/schedule").json()
+    assert value["policy"]["windows"] == windows[::-1] and value["policy"]["start"] == "12:00"
+    assert datetime.fromisoformat(value["next_window_at"]) == at(12)
+    record_id, run_id = capture(management)
+    saver = InMemorySaver()
+    graph.execute_run(run_id, saver)
+    with db.SessionLocal() as session:
+        run = session.get(ProcessingRun, run_id)
+        assert run.status == "waiting_schedule"
+        assert run.scheduled_for == at(12)
+    assert not requests
+    clock[0] = at(12)
+    scheduling.tick()
+    graph.execute_run(run_id, saver)
+    assert management.get("/api/records/" + record_id).json()["status"] == "completed"
+    assert requests
 
 
 def test_waiting_does_not_reserve_or_retry_and_resumes_checkpoint(management, monkeypatch):

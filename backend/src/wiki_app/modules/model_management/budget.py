@@ -129,14 +129,44 @@ def approve(session, data, current=None):
     resume_waiting(session, current)
 
 
+def stage_totals(session, starts, end):
+    """同一次请求只计入一个阶段，实际与预留使用额度账本的相同口径。"""
+    charged = ModelCall.charged_tokens
+    known = ModelCall.input_tokens.is_not(None) & ModelCall.output_tokens.is_not(None)
+    stage = case(
+        (ModelCall.operation.in_(("test", "embedding")), ModelCall.operation),
+        (ModelCall.stage.like("analyze:%"), "analyze"),
+        (ModelCall.stage.in_(("analyze", "relate", "wiki", "revisit")), ModelCall.stage),
+        else_="other",
+    )
+    result = {period: {} for period in starts}
+    measures = []
+    for start in starts.values():
+        within = ModelCall.created_at >= start
+        measures.extend((func.coalesce(func.sum(charged).filter(within), 0),
+            func.coalesce(func.sum(charged).filter(within & known), 0),
+            func.count().filter(within)))
+    query = select(stage, *measures).where(ModelCall.created_at >= min(starts.values()),
+        ModelCall.created_at < end).group_by(stage)
+    for name, *values in session.execute(query):
+        for index, period in enumerate(starts):
+            used, actual, count = values[index * 3:index * 3 + 3]
+            if count:
+                result[period][name] = {"used_tokens": used, "actual_tokens": actual,
+                                        "estimated_tokens": used - actual, "call_count": count}
+    return result
+
+
 def view(session, current=None):
     current = current or now()
     day, _, end = window(current)
     zone = ZoneInfo(get_settings().usage_timezone)
     starts = {"day": day, "week": day - timedelta(days=day.weekday()),
               "month": day.replace(day=1), "year": day.replace(month=1, day=1)}
-    periods = {name: totals(session, datetime.combine(start, time.min, zone).astimezone(timezone.utc), end)
-               for name, start in starts.items()}
+    starts = {name: datetime.combine(start, time.min, zone).astimezone(timezone.utc)
+              for name, start in starts.items()}
+    periods = {name: totals(session, start, end) for name, start in starts.items()}
+    stages = stage_totals(session, {name: starts[name] for name in ("day", "week", "month")}, end)
     periods["all"] = totals(session)
     daily = status(session, current)
     approvals = list(session.scalars(select(TokenBudgetApproval).order_by(TokenBudgetApproval.created_at.desc()).limit(20)))
@@ -144,7 +174,7 @@ def view(session, current=None):
     from wiki_app.presentation import columns
 
     return {"used_tokens": daily["used_tokens"], "limit": daily["limit"],
-        "has_estimates": daily["estimated_tokens"] > 0, "daily": daily, "periods": periods,
+        "has_estimates": daily["estimated_tokens"] > 0, "daily": daily, "periods": periods, "stages": stages,
         "approvals": [columns(item, "id day timezone additional_tokens reason created_at") for item in approvals],
         "calls": [columns(item, "id run_id stage model status charged_tokens input_tokens output_tokens duration_seconds created_at connection_id revision_id operation") for item in calls]}
 

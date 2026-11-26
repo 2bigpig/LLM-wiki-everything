@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useId, Fragment } from 'react'
 import { useLiveValue, afterPaint, classes } from '../../reactSupport'
 import type { TokenActivityData, TokenActivityValue } from '../../api'
+import TokenBars from './TokenBars'
 import './TokenActivity.css'
 export default function TokenActivity(
   props: { data: TokenActivityData | null; error?: string } & {
     onRetry: () => void
   },
 ) {
-  type Mode = 'day' | 'week' | 'cumulative'
+  type Mode = 'day' | 'week' | 'month' | 'cumulative'
   type Cell = TokenActivityValue & {
     date: string
-    end: string
     available: boolean
   }
   const id = useId()
@@ -21,6 +21,7 @@ export default function TokenActivity(
   const modes: { id: Mode; name: string }[] = [
     { id: 'day', name: '每日' },
     { id: 'week', name: '每周' },
+    { id: 'month', name: '每月' },
     { id: 'cumulative', name: '累计' },
   ]
   const empty = () => ({
@@ -50,42 +51,22 @@ export default function TokenActivity(
       return {
         ...day,
         ...(viewMode === 'cumulative' ? running : {}),
-        end: day.date,
         available: day.date <= props.data!.today,
       }
     })
-    // 年初按周一对齐，跨年占位不计入本年的用量或周汇总。
+    // 年初按周一对齐，跨年占位不计入本年的用量。
     for (let offset = leading(); offset > 0; offset--) {
       const date = addDate(props.data.start, -offset)
       days.splice(leading() - offset, 0, {
         ...empty(),
         date,
-        end: date,
         available: false,
       })
-    }
-    if (viewMode === 'week') {
-      const weeks: Cell[] = []
-      for (let offset = 0; offset < days.length; offset += 7) {
-        const group = days.slice(offset, offset + 7),
-          week = group.filter((day) => day.available),
-          value = empty()
-        for (const day of week)
-          for (const key of Object.keys(value) as (keyof TokenActivityValue)[])
-            value[key] += day[key]
-        weeks.push({
-          ...value,
-          date: week[0]?.date || group[0]!.date,
-          end: week.at(-1)?.date || group.at(-1)!.date,
-          available: week.length > 0,
-        })
-      }
-      return weeks
     }
     // 未来日期留空，不画成0用量；末周补齐七行保持月份与列对齐。
     while (days.length % 7) {
       const date = addDate(days.at(-1)!.date, 1)
-      days.push({ ...empty(), date, end: date, available: false })
+      days.push({ ...empty(), date, available: false })
     }
     return days
   }, [props.data, viewMode])
@@ -105,10 +86,7 @@ export default function TokenActivity(
       : 0
   }
   function describe(cell: Cell) {
-    const period =
-      mode.current === 'week'
-        ? `${formatDate(cell.date)}–${formatDate(cell.end)}`
-        : `${mode.current === 'cumulative' ? '截至 ' : ''}${formatDate(cell.date)}`
+    const period = (mode.current === 'cumulative' ? '截至 ' : '') + formatDate(cell.date)
     return `${period} · ${mode.current === 'cumulative' ? '累计 ' : ''}${cell.used_tokens.toLocaleString()} Tokens · 实际 ${cell.actual_tokens.toLocaleString()} · 预留／待确认 ${cell.estimated_tokens.toLocaleString()} · ${cell.call_count.toLocaleString()} 次调用`
   }
   const months = () => {
@@ -136,10 +114,9 @@ export default function TokenActivity(
     void resetView()
   }, [props.data?.start, props.data?.end, props.data?.today, mode.current])
   function move(event: React.KeyboardEvent, index: number) {
-    const step = mode.current === 'week' ? 1 : 7
     const offsets: Record<string, number> = {
-      ArrowLeft: -step,
-      ArrowRight: step,
+      ArrowLeft: -7,
+      ArrowRight: 7,
       ArrowUp: -1,
       ArrowDown: 1,
     }
@@ -206,7 +183,9 @@ export default function TokenActivity(
             </button>
           </p>
         ) : null}
-        {props.data ? (
+        {props.data ? (viewMode === 'week' || viewMode === 'month') ? (
+          <TokenBars key={viewMode + props.data.start} data={props.data} mode={viewMode} />
+        ) : (
           <Fragment>
             <div
               ref={scroller}
@@ -217,19 +196,15 @@ export default function TokenActivity(
                 <div className="calendar-body">
                   <div
                     ref={grid}
-                    className={classes('activity-grid', {
-                      weekly: viewMode === 'week',
-                    })}
+                    className="activity-grid"
                     style={{
                       gridTemplateColumns: `repeat(${viewColumns}, minmax(0, 1fr))`,
                     }}
                     role="group"
                     aria-label={
-                      viewMode === 'week'
-                        ? '每格一周的 Token 热力图'
-                        : viewMode === 'cumulative'
-                          ? '按日期累计的 Token 热力图'
-                          : '每格一天的 Token 热力图'
+                      viewMode === 'cumulative'
+                        ? '按日期累计的 Token 热力图'
+                        : '每格一天的 Token 热力图'
                     }
                   >
                     {(viewCells ?? []).map((cell, index) => (
@@ -285,11 +260,7 @@ export default function TokenActivity(
             <div className="activity-footer">
               <p>
                 {props.data.start.slice(0, 4)}年 ·{' '}
-                {viewMode === 'week'
-                  ? '每格一周'
-                  : viewMode === 'cumulative'
-                    ? '历史累计至对应日期'
-                    : '每格一天'}
+                {viewMode === 'cumulative' ? '历史累计至对应日期' : '每格一天'}
                 {!viewHasUsage && viewMode !== 'cumulative' ? (
                   <span> · 暂无 Token 用量</span>
                 ) : null}

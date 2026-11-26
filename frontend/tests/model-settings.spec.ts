@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('模型连接、JSON 测试、统一默认模型和停用在桌面与手机可用', async ({ page }, testInfo) => {
   await page.goto('/settings')
-  await page.locator('.advanced-settings > summary').click()
+  await page.getByRole('button', { name: '管理模型', exact: true }).click()
   await expect(page.getByRole('heading', { name: '向量索引', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '准备空间', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '添加连接', exact: true }).click()
@@ -33,11 +33,34 @@ test('模型连接、JSON 测试、统一默认模型和停用在桌面与手机
   await expect(connection).toContainText('最近测试：通过')
   await connection.getByRole('button', { name: '设为默认模型', exact: true }).click()
   await page.reload()
-  await page.locator('.advanced-settings > summary').click()
+  await page.getByRole('button', { name: '管理模型', exact: true }).click()
   await expect(connection.getByRole('button', { name: '当前默认模型', exact: true })).toBeDisabled()
   await expect(page.getByRole('heading', { name: '用途分配', exact: true })).toHaveCount(0)
   await connection.getByRole('button', { name: '停用', exact: true }).click()
   await expect(connection).toContainText('已停用')
   expect(await page.locator('body').evaluate(e => e.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: '../data/model-settings-' + testInfo.project.name + '.png', fullPage: true })
+})
+
+test('历史调用独立展开，本地 BGE-M3 显示运行结果与耗时', async ({ page, request }) => {
+  const config = await (await request.get('/api/model-settings')).json()
+  const local = config.connections.find((item: { protocol: string }) => item.protocol === 'bge')
+  expect(local).toBeTruthy()
+  await page.route('**/api/usage', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.calls.unshift({ id: 'bge-history', connection_id: local.id, operation: 'embedding',
+      stage: 'embedding', model: 'BAAI/bge-m3', status: 'succeeded', charged_tokens: 0,
+      duration_seconds: 0.125, created_at: '2026-11-26T04:00:00Z' })
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto('/settings')
+  await expect(page.getByText('高级设置', { exact: true })).toHaveCount(0)
+  const history = page.locator('.call-history')
+  await history.getByText('历史调用', { exact: true }).click()
+  const row = history.locator('.recent-calls > div').filter({ hasText: 'BAAI/bge-m3' }).first()
+  await expect(row).toContainText('本地向量检索')
+  await expect(row).toContainText('不计 Token 额度')
+  await expect(row).toContainText('0.13 秒')
+  await expect(page.getByRole('heading', { name: '模型连接', exact: true })).toHaveCount(0)
 })

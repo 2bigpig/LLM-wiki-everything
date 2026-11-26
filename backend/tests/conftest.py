@@ -24,7 +24,7 @@ def configure(monkeypatch, tmp_path):
     raw["models"]["embeddings_enabled"] = False
     raw["llm"]["llm_model"] = ""
     # 普通回归不能弹出用户Edge授权；授权连接在专门用例中显式注入。
-    raw.setdefault("discovery", {})["edge_enabled"] = False
+    raw.setdefault("discovery", {})["ego_enabled"] = False
     monkeypatch.setenv("WIKI_CONFIG_FILE", str(path))
     monkeypatch.setenv("WIKI_RUNTIME", "host")
     monkeypatch.setenv("LLM_API_KEY", "")

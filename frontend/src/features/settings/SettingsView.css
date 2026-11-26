@@ -1,4 +1,24 @@
-.settings-heading { margin-bottom:24px; }
-.secondary-status { display:grid; grid-template-columns:1fr 1fr; gap:32px; padding:24px 0; }.secondary-status h2 { font-size:14px; margin:0 0 8px; }.secondary-status p { font-size:12px; color:var(--muted); margin:0; }.compact-usage .usage-bar { max-width:320px; margin-top:12px; height:3px; }.compact-services > div { display:flex; gap:8px 16px; flex-wrap:wrap; font-size:12px; color:var(--secondary); }.compact-services span { display:flex; gap:6px; align-items:center; }.compact-services p { margin-top:8px; }
-.advanced-settings { border-top:1px solid var(--line); }.advanced-settings > summary { padding:20px 0; font-size:14px; color:var(--ink); }.advanced-settings > summary span { font-size:12px; color:var(--muted); margin-left:12px; }.recent-calls { margin-top:24px; }.recent-calls > .subtle { margin-top:16px; }
-@media(max-width:600px) { .settings-heading { gap:12px; flex-wrap:wrap; margin-bottom:20px; }.secondary-status { grid-template-columns:1fr; gap:20px; padding:20px 0; }.advanced-settings > summary span { display:block; margin:8px 0 0 18px; } }
+.settings-heading { margin-bottom:20px; }
+.settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:14px; }
+.settings-grid > * { min-width:0; }
+.settings-grid > .paper,.usage-side > .paper { padding:16px; }
+.settings-grid h2,.usage-heading h2 { font-size:16px; }
+.settings-grid .section-title { margin-bottom:12px; }
+.settings-grid .field input,.settings-grid .field select { padding:7px 9px; }
+.settings-grid .time-input input { padding-right:44px; }
+.settings-grid .secret-input input { padding-right:44px; }
+.settings-status { padding:3px 8px; border-radius:6px; font-size:12px; color:var(--accent); background:var(--accent-soft); white-space:nowrap; }
+.service-grid { margin:18px 0; }
+.compact-services h2 { margin:0 0 10px; }
+.compact-services > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; }
+.compact-services span { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--secondary); }
+.compact-services .service-dot { flex:none; }
+.call-history { border-top:1px solid var(--line); }
+.call-history > summary { padding:14px 0; font-size:14px; color:var(--ink); }
+.settings-model-management { margin:12px 0; }
+.recent-calls { padding:0 12px; }
+.call-history > .subtle { margin:0 0 10px; }
+@media(max-width:780px) {
+  .settings-grid { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .settings-heading { margin-bottom:14px; }
+}

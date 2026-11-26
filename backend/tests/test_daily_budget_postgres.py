@@ -145,6 +145,34 @@ def test_activity_timezone_full_history_and_cumulative_baseline(daily, configure
         assert session.scalar(select(func.count()).select_from(ModelCall)) == 5
 
 
+def test_stage_usage_counts_full_history_with_period_and_estimates(daily, configure):
+    client, _, _ = daily
+    configure(search={"usage_calls_limit": 1})
+    samples = [
+        (15, "llm", "relate", 7, True),
+        (19, "llm", "wiki", 17, True),
+        (22, "llm", "analyze:0", 3, True),
+        (22, "llm", "analyze:merge", 8, False),
+        (22, "test", "json", 5, True),
+        (23, "llm", "wiki", 100, True),
+    ]
+    with db.transaction() as session:
+        for day, operation, stage, tokens, actual in samples:
+            session.add(ModelCall(model="stage-fixture", operation=operation, stage=stage, request_hash=str(uuid4()),
+                charged_tokens=tokens, input_tokens=tokens if actual else None,
+                output_tokens=0 if actual else None, created_at=datetime(2026, 11, day, 4, tzinfo=timezone.utc)))
+    usage = client.get("/api/usage").json()
+    assert len(usage["calls"]) == 1
+    stages = usage["stages"]
+    assert stages["day"]["analyze"] == {"used_tokens": 11, "actual_tokens": 3, "estimated_tokens": 8, "call_count": 2}
+    assert stages["day"]["test"]["used_tokens"] == 5
+    assert "wiki" not in stages["day"] and stages["week"]["wiki"]["used_tokens"] == 17
+    assert "relate" not in stages["week"] and stages["month"]["relate"]["used_tokens"] == 7
+    for period, values in stages.items():
+        for metric in ("used_tokens", "actual_tokens", "estimated_tokens"):
+            assert sum(value[metric] for value in values.values()) == usage["periods"][period][metric]
+
+
 def test_activity_empty_database_does_not_fabricate_usage(daily):
     client, _, _ = daily
     result = client.get('/api/usage/activity').json()

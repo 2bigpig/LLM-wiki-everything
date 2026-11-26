@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, Header, UploadFile
+from fastapi import APIRouter, File, Form, Header, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -135,14 +135,10 @@ def retry_part(record_id: str, input_id: str, part_id: str):
 
 
 @router.get("/capture-browser")
-def browser_state():
-    from wiki_app.integrations.edge_session import connection_state
-
-    return connection_state()
+async def browser_state(request: Request):
+    return request.app.state.ego_connection.state
 
 
 @router.post("/capture-browser/check")
-def browser_check():
-    from wiki_app.integrations.edge_session import call_edge
-
-    return call_edge()
+async def browser_check(request: Request):
+    return await request.app.state.ego_connection.check()

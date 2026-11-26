@@ -280,7 +280,9 @@ def update_wiki_node(state: RunState):
         versions = {page.id: page.version for page in pages}
         old_ids = set(sid for page in pages for sid in page.source_ids)
         old_sources = (
-            list(session.scalars(select(Source).where(Source.id.in_(old_ids)))) if old_ids else []
+            list(session.scalars(select(Source).join(Record).where(
+                Source.id.in_(old_ids), Source.version == Record.version, Record.archived.is_(False)
+            ))) if old_ids else []
         )
     allowed = {s.id: s for s in old_sources + sources}
     previous = [
@@ -289,7 +291,7 @@ def update_wiki_node(state: RunState):
             "title": p.title,
             "version": p.version,
             "generated": p.generated,
-            "source_ids": p.source_ids,
+            "source_ids": [identifier for identifier in p.source_ids if identifier in allowed],
         }
         for p in pages
     ]
@@ -302,7 +304,8 @@ def update_wiki_node(state: RunState):
         "wiki",
         "根据新资料维护长期 Wiki，优先综合已有页面。"
         "返回需要创建或更新的完整页面 sections，每节都要给出来源 ID。"
-        "更新已有页面时保留仍然有效的旧知识、不同观点及其引用，page_id 必须来自 existing_pages。"
+        "更新已有页面时只保留仍可由提供来源验证的知识及不同观点，page_id 必须来自 existing_pages。"
+        "旧正文可能包含历史引用，sources 中未提供的内容不能作为本次更新的依据。"
         "新页 page_id 为 null。随笔不含可复用知识时可返回空 pages 并解释 reason。"
         "不要创建空泛的大主题，不要改写或输出用户个人笔记。最多 3 页。"
         "equivalent_source_ids 表示同一资源相同原文的引用别名，不是多份独立证据。",
@@ -325,6 +328,14 @@ def update_wiki_node(state: RunState):
     try:
         with db.transaction() as session:
             run, record = context(session, run.id)
+            # 模型调用期间可能有人修改其他收藏，提交前再校验实际被选用的证据。
+            referenced = {sid for draft in result.pages for section in draft.sections for sid in section.source_ids}
+            if referenced:
+                current_ids = set(session.scalars(select(Source.id).join(Record).where(
+                    Source.id.in_(referenced), Source.version == Record.version, Record.archived.is_(False),
+                ).with_for_update(read=True, of=Record)))
+                if current_ids != referenced:
+                    raise AppError("Wiki 引用的收藏已修改或失效，请重新整理。", "invalid_evidence", 409)
             for draft in result.pages:
                 apply_wiki(session, draft, run.id, allowed, versions)
             run.status, run.stage, run.finished_at = "completed", "completed", now()

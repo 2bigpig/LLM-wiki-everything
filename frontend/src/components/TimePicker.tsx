@@ -2,6 +2,11 @@ import { useEffect, useRef, useId } from 'react'
 import { useLiveValue, afterPaint } from '../reactSupport'
 import Icon from './Icon'
 import './TimePicker.css'
+
+export const clockTimePattern = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/
+export const normalizeClockTime = (value: string) =>
+  value.trim().replace('：', ':').replace(/^([0-9]):/, '0$1:')
+
 export default function TimePicker(
   props: { label: string; disabled?: boolean } & {
     value: string
@@ -14,15 +19,13 @@ export default function TimePicker(
   const minutes = useRef<HTMLDivElement>(null)
   const open = useLiveValue(false)
   const touched = useLiveValue(false)
-  const normalize = (text: string) => text.trim().replace('：', ':')
-  const valid = () =>
-    /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(normalize(props.value))
+  const valid = () => clockTimePattern.test(normalizeClockTime(props.value))
   const error = () =>
     !valid() && (touched.current || props.value.length > 0)
       ? '请输入有效时间（00:00–23:59）'
       : ''
   const parts = () =>
-    valid() ? normalize(props.value).split(':').map(Number) : [0, 0]
+    valid() ? normalizeClockTime(props.value).split(':').map(Number) : [0, 0]
   const columns = [
     { name: '小时', count: 24 },
     { name: '分钟', count: 60 },
@@ -31,7 +34,7 @@ export default function TimePicker(
   const rowHeight = 36
   function commit() {
     touched.current = true
-    if (valid()) props.onValueChange(normalize(props.value))
+    if (valid()) props.onValueChange(normalizeClockTime(props.value))
   }
   async function toggle() {
     open.current = !open.current
@@ -111,7 +114,7 @@ export default function TimePicker(
             required
             autoComplete="off"
             spellCheck={false}
-            pattern="(?:[01][0-9]|2[0-3])[:：][0-5][0-9]"
+            pattern="(?:[01]?[0-9]|2[0-3])[:：][0-5][0-9]"
             disabled={props.disabled}
             aria-invalid={!!viewError}
             aria-describedby={viewError ? id + '-error' : undefined}

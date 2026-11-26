@@ -9,6 +9,12 @@ async function open(page: Page) {
   await page.goto('/settings')
   await expect(page.getByRole('region', { name: '快速接入模型' })).toBeVisible()
 }
+
+async function addIfSaved(page: Page) {
+  const area = page.getByRole('region', { name: '快速接入模型' })
+  const add = area.getByRole('button', { name: '新增模型', exact: true })
+  if (await add.isVisible()) await add.click()
+}
 async function chooseProvider(form: Locator, name: string) {
   await form.getByRole('combobox', { name: '厂商', exact: true }).click()
   await form.getByRole('option', { name, exact: true }).click()
@@ -21,9 +27,9 @@ async function fill(page: Page, provider = 'DeepSeek') {
   await form.getByLabel('模型 ID', { exact: true }).fill('quick-browser-model')
   return form
 }
-async function seed(request: APIRequestContext) {
+async function seed(request: APIRequestContext, connectionName = '原默认连接') {
   const connection = await (await request.post('/api/model-settings/connections', { data: {
-    name: '原默认连接', provider: 'custom', protocol: 'openai', base_url: 'http://localhost:9991/v1', api_key: '',
+    name: connectionName, provider: 'custom', protocol: 'openai', base_url: 'http://localhost:9991/v1', api_key: '',
   } })).json()
   const model = await (await request.post('/api/model-settings/models', { data: {
     connection_id: connection.id, name: '原默认模型', model: 'original-model', kind: 'llm',
@@ -35,6 +41,7 @@ async function seed(request: APIRequestContext) {
 test('首屏字段可见，键盘提交与重复点击只创建一次，刷新保留默认', async ({ page }, info) => {
   await page.setViewportSize({ width: info.project.name === 'desktop' ? 1440 : 390, height: info.project.name === 'desktop' ? 900 : 844 })
   await open(page)
+  await addIfSaved(page)
   const form = await fill(page)
   const secret = form.getByLabel('API Key', { exact: true })
   await expect(secret).toHaveAttribute('type', 'password')
@@ -78,7 +85,8 @@ test('首屏字段可见，键盘提交与重复点击只创建一次，刷新�
 test('测试失败保留旧默认，修正后复用对象，启用失败不重复付费测试并统一默认', async ({ page, request }) => {
   const original = await seed(request)
   await open(page)
-  await page.getByRole('button', { name: '更换模型', exact: true }).click()
+  await page.getByRole('button', { name: '新增模型', exact: true }).click()
+  await page.getByLabel('测试通过后设为默认').check()
   const form = await fill(page)
   let probes = 0, connections = 0, models = 0, bindingFail = true
   page.on('request', r => {
@@ -112,6 +120,7 @@ test('测试失败保留旧默认，修正后复用对象，启用失败不重�
 
 test('保存响应丢失时先核对，不重复创建连接', async ({ page }) => {
   await open(page)
+  await addIfSaved(page)
   const form = await fill(page)
   let creates = 0
   await page.route('**/api/model-settings/connections', async route => {
@@ -131,6 +140,7 @@ test('保存响应丢失时先核对，不重复创建连接', async ({ page }) 
 
 test('本地免密、自定义地址和 Azure 必填项直接呈现', async ({ page }) => {
   await open(page)
+  await addIfSaved(page)
   const form = page.getByRole('region', { name: '快速接入模型' })
   await chooseProvider(form, '自定义 / vLLM')
   await expect(form.getByLabel('服务地址', { exact: true })).toBeVisible()
@@ -151,5 +161,39 @@ test('不携带口令即可打开设置，刷新后仍直接配置', async ({ pa
   await expect(page.getByRole('heading', { name: '解锁配置', exact: true })).toHaveCount(0)
   await expect(page.getByLabel('本地访问口令', { exact: true })).toHaveCount(0)
   await page.reload()
+  await expect(page.getByRole('region', { name: '快速接入模型' })).toBeVisible()
+  await addIfSaved(page)
   await expect(page.getByRole('button', { name: '测试并启用', exact: true })).toBeVisible()
+})
+
+test('同一连接新增第二个模型，手动切换和刷新无需再测试', async ({ page, request }) => {
+  const original = await seed(request, '复用测试连接-' + crypto.randomUUID().slice(0, 8))
+  const overview = (await (await request.get('/api/model-settings')).json())
+  const existing = overview.models.find((item: { id: string }) => item.id === original)
+  const connection = overview.connections.find((item: { id: string }) => item.id === existing.connection_id)
+  await open(page)
+  const area = page.getByRole('region', { name: '快速接入模型' })
+  await area.getByRole('button', { name: '新增模型', exact: true }).click()
+  await area.getByRole('combobox', { name: '模型连接', exact: true }).click()
+  await area.getByRole('option', { name: connection.name, exact: true }).click()
+  await expect(area.getByLabel('API Key')).toHaveCount(0)
+  const secondName = 'alternative-' + original.slice(0, 8)
+  await area.getByLabel('模型 ID').fill(secondName)
+  let probes = 0
+  page.on('request', call => { if (call.method() === 'POST' && call.url().endsWith('/test')) probes++ })
+  await area.getByRole('button', { name: '测试并添加' }).click()
+  await expect(area.getByRole('heading', { name: 'original-model', exact: true })).toBeVisible()
+  const saved = (await (await request.get('/api/model-settings')).json())
+  const added = saved.models.find((item: { model: string }) => item.model === secondName)
+  expect(saved.bindings.default).toBe(original)
+  expect(saved.connections.length).toBe(overview.connections.length)
+  expect(added.connection_id).toBe(connection.id)
+  await area.getByRole('combobox', { name: '选择已保存模型' }).click()
+  await area.getByRole('option', { name: new RegExp(secondName) }).click()
+  await area.getByRole('button', { name: '设为当前' }).click()
+  await expect(area.getByRole('heading', { name: secondName, exact: true })).toBeVisible()
+  await page.reload()
+  await expect(area.getByRole('heading', { name: secondName, exact: true })).toBeVisible()
+  expect((await (await request.get('/api/model-settings')).json()).bindings.default).toBe(added.id)
+  expect(probes).toBe(1)
 })

@@ -107,7 +107,7 @@ def read_test_webpage(url):
     return {"url": url, "text": "Rerank 离线示例网页原文。", "coverage": "测试网页正文。"}
 
 
-from wiki_app.integrations import edge_session  # noqa: E402
+from wiki_app.integrations import ego_session  # noqa: E402
 from wiki_app.modules.capture import parts as capture_parts  # noqa: E402
 
 original_discover = capture_parts.discover_input
@@ -138,8 +138,7 @@ def read_fixture_part(record, item, part, credentials):
 
 capture_parts.discover_input = discover_fixture
 capture_parts.read_content_part = read_fixture_part
-edge_session.connection_state = lambda: {"status": "disconnected", "enabled": True, "message": "离线浏览器连接验收"}
-edge_session.call_edge = lambda *args: {"status": "connected", "enabled": True, "message": "离线连接检查完成"}
+ego_session.probe_connection = lambda: {"provider": "ego", "status": "connected", "enabled": True}
 extraction.inference = lambda kind, key: {"segments": [{"text": "Rerank 截图识别验收。", "start": 0.5, "end": 2.0}]}
 # 封面链路也明确离线，避免验收时访问真实平台或下载媒体。
 platform_video.platform_metadata = lambda *args: {"thumbnail": "https://media-fixture.invalid/cover.png", "duration": 120}

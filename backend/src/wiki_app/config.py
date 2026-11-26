@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 from dotenv.parser import parse_stream
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -301,35 +302,58 @@ class ProviderPreset(Section):
     base_url: str
 
 
+class LLMTimeWindow(Section):
+    start: str = Field(pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    end: str = Field(pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+
+    def contains(self, value: str) -> bool:
+        if self.start < self.end:
+            return self.start <= value < self.end
+        return value >= self.start or value < self.end
+
+
 class LLMScheduleSettings(Section):
-    """公共文件提供首次默认值，页面修改后的调度策略保存在数据库。"""
+    """每日策略保存在数据库，旧 start/end 配置自动转为单个窗口。"""
 
     enabled: bool
-    start: str
-    end: str
-    timezone: str
+    start: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    end: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    timezone: Literal["Asia/Shanghai"] = "Asia/Shanghai"
     end_policy: Literal["finish_batch", "wait_next_window"]
+    windows: list[LLMTimeWindow] = Field(min_length=1, max_length=8)
 
-    @field_validator("start", "end")
+    @model_validator(mode="before")
     @classmethod
-    def clock_time(cls, value):
-        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
-            raise ValueError("时间必须为 HH:mm")
-        return value
-
-    @field_validator("timezone")
-    @classmethod
-    def schedule_timezone(cls, value):
-        try:
-            ZoneInfo(value)
-        except (ValueError, ZoneInfoNotFoundError):
-            raise ValueError("时区必须是有效的 IANA 名称") from None
+    def read_legacy_window(cls, value):
+        if not isinstance(value, dict):
+            return value
+        # 旧配置曾保存时区。保留其墙上时间，统一按北京时间执行。
+        value = {**value, "timezone": "Asia/Shanghai"}
+        if "windows" not in value and "start" in value and "end" in value:
+            value["windows"] = [{"start": value["start"], "end": value["end"]}]
         return value
 
     @model_validator(mode="after")
-    def different_times(self):
-        if self.enabled and self.start == self.end:
-            raise ValueError("开始和结束时间不能相同；全天执行请关闭调度")
+    def validate_windows(self):
+        # 已保存的时段按开始时间排列，旧 API 的首组字段也使用排序结果。
+        self.windows = sorted(self.windows, key=lambda window: window.start)
+        self.start, self.end = self.windows[0].start, self.windows[0].end
+        if not self.enabled:
+            return self
+        # 跨午夜窗口拆成两段来检查实际重叠。
+        intervals = []
+        for window in self.windows:
+            if window.start == window.end:
+                raise ValueError("开始和结束时间不能相同，全天执行请关闭调度")
+            if window.start < window.end:
+                intervals.append((window.start, window.end))
+            else:
+                intervals.append((window.start, "24:00"))
+                if window.end != "00:00":
+                    intervals.append(("00:00", window.end))
+        intervals.sort()
+        if any(left[1] > right[0] for left, right in zip(intervals, intervals[1:], strict=False)):
+            raise ValueError("执行时段不能重叠")
         return self
 
 
@@ -352,16 +376,19 @@ class Preview(Section):
 
 
 class Discovery(Section):
-    """主内容发现限额；日常浏览器由用户授权，不启动另一套登录配置。"""
+    """主内容发现限额；Ego Lite 复用其桌面浏览器自己的登录态。"""
 
     enabled: bool = True
     max_media: Annotated[int, Field(ge=1, le=30)] = 10
     max_images: Annotated[int, Field(ge=1, le=100)] = 20
-    edge_enabled: bool = True
-    edge_timeout_seconds: Seconds = 35
-    edge_connect_timeout_seconds: Seconds = 20
-    edge_ready_timeout_seconds: Seconds = 10
-    edge_interval_seconds: Seconds = 3
+    ego_enabled: bool = Field(True, validation_alias=AliasChoices("ego_enabled", "edge_enabled"))
+    ego_cli: str | None = None
+    ego_check_interval_seconds: int = Field(60, ge=15, le=3600)
+    ego_check_timeout_seconds: Seconds = Field(5, le=10)
+    ego_timeout_seconds: Seconds = Field(35, validation_alias=AliasChoices("ego_timeout_seconds", "edge_timeout_seconds"))
+    ego_connect_timeout_seconds: Seconds = Field(20, validation_alias=AliasChoices("ego_connect_timeout_seconds", "edge_connect_timeout_seconds"))
+    ego_ready_timeout_seconds: Seconds = Field(10, validation_alias=AliasChoices("ego_ready_timeout_seconds", "edge_ready_timeout_seconds"))
+    ego_interval_seconds: Seconds = Field(3, validation_alias=AliasChoices("ego_interval_seconds", "edge_interval_seconds"))
     download_max_bytes: Positive = 524288000
 
 

@@ -89,6 +89,30 @@ def test_automatic_pipeline_provenance_and_repeat_safety(client, monkeypatch):
         assert session.scalar(select(func.count()).select_from(WikiRevision)) == 2
 
 
+def test_record_edit_withdraws_current_edges_and_preserves_wiki_history(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    identifier, _ = save_and_run(client)
+    old = client.get("/api/records/" + identifier).json()
+    source_id = old["sources"][0]["id"]
+    page_id = client.get("/api/wiki").json()["items"][0]["id"]
+    graph_url = "/api/graph?focus=record:" + identifier
+    assert any(edge["kind"] == "citation" for edge in client.get(graph_url).json()["edges"])
+    payload = {"version": 1, "title": "新标题", "content": "Rerank 需要在检索后对候选进行排序。",
+               "notes": "", "purpose": "auto"}
+    assert client.put("/api/records/" + identifier, json=payload).json()["version"] == 2
+    assert client.put("/api/records/" + identifier, json=payload).status_code == 409
+    assert all(edge["kind"] != "citation" for edge in client.get(graph_url).json()["edges"])
+    wiki = client.get("/api/wiki/" + page_id).json()
+    assert wiki["sources"][0]["stale"] and wiki["sources"][0]["id"] == source_id
+    updated = client.get("/api/records/" + identifier).json()
+    graph.execute_run(updated["runs"][0]["id"], InMemorySaver())
+    wiki = client.get("/api/wiki/" + page_id).json()
+    assert wiki["source_ids"] and source_id not in wiki["source_ids"]
+    assert any(edge["kind"] == "citation" for edge in client.get(graph_url).json()["edges"])
+    history = client.get("/api/wiki/" + page_id + "/revisions/1").json()
+    assert source_id in history["source_ids"]
+
+
 def test_no_key_preserves_extraction_then_resumes(client, monkeypatch):
     saver = InMemorySaver()
     record_id, run_id = save_and_run(client, saver=saver)

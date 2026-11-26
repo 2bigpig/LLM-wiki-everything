@@ -217,3 +217,27 @@ test('资料新增归档自动同步，无变化时不重复读取图谱', async
   await expect.poll(() => page.locator('.graph-canvas').evaluate((el, id) => (el as GraphElement)._cyreg.cy.getElementById('record:' + id).length, added.id)).toBe(0)
   expect((await snapshot(page)).pan).toEqual(before.pan)
 })
+
+test('从图谱编辑收藏，清理分享文字后保留链接并更新当前节点', async ({ page, request }, info) => {
+  const oldTitle = '带脏前缀的收藏-' + info.project.name
+  const url = 'https://v.douyin.com/edit-' + info.project.name + '/'
+
+  const raw = '2.00 teo:/ :3pm 05/20 i@C.Ul 从零开始搭建量化策略 # 股票 复制此链接，打开Dou音搜索，直接观看。 ' + url
+  const created = await request.post('/api/captures', { multipart: { text: raw, title: oldTitle } })
+  expect(created.ok()).toBeTruthy()
+  const record = await created.json()
+  await page.goto('/graph?focus=record:' + record.id)
+  await page.getByRole('button', { name: '关系列表', exact: true }).click()
+  await page.locator('.graph-node-button').filter({ hasText: oldTitle }).click()
+  await page.getByRole('button', { name: '编辑收藏', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '编辑原始记录' })
+  await dialog.getByRole('button', { name: '清理分享文字' }).click()
+  await expect(dialog.getByLabel('标题', { exact: true })).toHaveValue('从零开始搭建量化策略')
+  await expect(dialog.getByLabel('原文', { exact: true })).toHaveValue(url)
+  await dialog.getByRole('button', { name: '保存并整理新版本' }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.locator('.graph-node-button').filter({ hasText: '从零开始搭建量化策略' })).toBeVisible()
+  const updated = await (await request.get('/api/records/' + record.id)).json()
+  expect(updated.version).toBe(2)
+  expect(updated.url).toBe(url)
+})

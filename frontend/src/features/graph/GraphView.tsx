@@ -20,11 +20,13 @@ import {
   type GraphEdge,
   type GraphNode,
   type Source,
+  type RecordItem,
   relationLabels,
 } from '../../api'
 import { useAppState } from '../../state'
 import Icon from '../../components/Icon'
 import GraphInspector from './GraphInspector'
+import RecordEditDialog from '../library/RecordEditDialog'
 import { readLayout, saveLayout } from './layout'
 export default function GraphView() {
   const { graphRevision, notify } = useAppState()
@@ -34,6 +36,7 @@ export default function GraphView() {
   const canvas = useRef<HTMLDivElement>(null)
   const drawer = useRef<HTMLDialogElement>(null)
   const data = useLiveValue<GraphData | null>(null)
+  const [editing, setEditing] = useState<RecordItem | null>(null)
   const detail = useLiveValue<GraphDetail | null>(null)
   const selected = useLiveValue<GraphNode | null>(null)
   const selectedEdge = useLiveValue<GraphEdge | null>(null)
@@ -882,6 +885,7 @@ export default function GraphView() {
                 onEdge={pickEdge}
                 onSource={openSource}
                 onFeedback={edgeFeedback}
+                onEdit={setEditing}
                 onRetry={() => {
                   selected.current && readDetail(selected.current)
                 }}
@@ -929,6 +933,7 @@ export default function GraphView() {
               onEdge={pickEdge}
               onSource={openSource}
               onFeedback={edgeFeedback}
+              onEdit={setEditing}
               onRetry={() => {
                 selected.current && readDetail(selected.current)
               }}
@@ -936,6 +941,10 @@ export default function GraphView() {
           </dialog>
         ) : null}
       </div>
+      {editing && (
+        <RecordEditDialog record={editing} onDismiss={() => setEditing(null)}
+          onSaved={() => { setEditing(null); void load() }} />
+      )}
     </>
   )
 }

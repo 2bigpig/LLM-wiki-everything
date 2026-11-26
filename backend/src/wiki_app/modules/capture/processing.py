@@ -38,7 +38,7 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
             with db.SessionLocal() as session:
                 parts = list(session.scalars(select(CapturePart).where(CapturePart.input_id == item.id)))
             needs_discovery = not parts or any(p.kind in ("discovery", "notice") and p.status == "queued" for p in parts)
-            # 远端音轨重试需重新取得域作用域登录信息；已落本地的ASR/OCR不会再访问Edge。
+            # 远端音轨重试需重新取得域作用域登录信息；已落本地的ASR/OCR不会再访问 Ego Lite。
             needs_credentials = any(p.kind in ("remote_audio", "remote_image", "remote_subtitle") and p.status == "queued" for p in parts)
             if needs_discovery or needs_credentials:
                 descriptors, metadata, credentials = discover_input(record, item)

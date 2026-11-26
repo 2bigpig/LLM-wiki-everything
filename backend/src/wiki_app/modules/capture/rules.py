@@ -2,11 +2,42 @@
 
 import hashlib
 import re
+from html import unescape
 from urllib.parse import parse_qs, urlsplit
 
 from wiki_app.modules.library.service import normalize_url
 
 URL_PATTERN = re.compile(r"(?:https?://|www\.)[^\s<>\"\u3000]+", re.IGNORECASE)
+
+DOUYIN_FOOTER = re.compile(
+    r"复制(?:此|这条|该)?链接[，,、\s]*(?:请)?打开\s*(?:抖音|dou音|douyin)"
+    r"(?:\s*app)?(?:\s*搜索)?(?:[，,\s]*(?:直接)?(?:观看|查看|打开))?[。.!！]?\s*$",
+    re.I,
+)
+DOUYIN_PREFIX = re.compile(
+    r"^\s*\d{1,2}[.:：]\d{2}\s+(?:[a-z]+:/|:\d{1,2}(?:am|pm)|\d{1,2}/\d{1,2}|[a-z0-9]+@[a-z.]+)"
+    r"(?:\s+(?:[a-z]+:/|:\d{1,2}(?:am|pm)|\d{1,2}/\d{1,2}|[a-z0-9]+@[a-z.]+))*\s+",
+    re.I,
+)
+
+
+def strip_douyin_share(text: str, has_douyin_link: bool = False) -> tuple[str, str]:
+    """仅处理可辨认的分享包装；提取标题作为元数据，保留另写的正文。"""
+    body, title = [], ""
+    for original in text.splitlines(keepends=True):
+        line = unescape(original).strip()
+        if not line and original.strip():
+            continue  # 分享文本有时带 HTML 编码的空格。
+        footer = DOUYIN_FOOTER.search(line)
+        prefix = DOUYIN_PREFIX.match(line)
+        if not (footer or has_douyin_link and prefix):
+            body.append(original)
+            continue
+        caption = line[prefix.end() if prefix else 0:footer.start() if footer else len(line)]
+        caption = re.split(r"\s+#[ \t]*", caption.strip(), maxsplit=1)[0].strip(" \t，,。")
+        if not title and re.search(r"\w", caption):
+            title = caption
+    return "".join(body).strip(), title
 
 
 def digest(value: str) -> str:
@@ -69,7 +100,9 @@ def recognize(text: str) -> dict:
             "b23.tv", "youtu.be", "v.douyin.com") else "web"
         links.append({"url": url, "kind": kind, "identity": identity})
     body.append(text[end:])
-    readable = "".join(body).strip()
+    douyin = any(urlsplit(link["url"]).hostname in ("douyin.com", "www.douyin.com",
+        "v.douyin.com", "m.douyin.com", "iesdouyin.com", "www.iesdouyin.com") for link in links)
+    readable, share_title = strip_douyin_share("".join(body), douyin)
     if not re.search(r"\w", readable):
         readable = ""
-    return {"links": links, "body": readable, "warnings": list(dict.fromkeys(warnings))}
+    return {"links": links, "body": readable, "share_title": share_title, "warnings": list(dict.fromkeys(warnings))}

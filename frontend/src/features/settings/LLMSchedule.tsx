@@ -1,239 +1,228 @@
-import { useEffect, Fragment } from 'react'
-import { useLiveValue } from '../../reactSupport'
-import { api } from '../../api'
+import { useEffect, useState } from 'react'
+import { ApiError, api } from '../../api'
 import { useAppState } from '../../state'
-import TimePicker from '../../components/TimePicker'
+import TimePicker, { clockTimePattern, normalizeClockTime } from '../../components/TimePicker'
+import ScheduleClock, { minutesPerDay, type MinuteRange } from './ScheduleClock'
 import './LLMSchedule.css'
-interface Policy {
+
+type Window = { start: string; end: string }
+interface Policy extends Window {
   enabled: boolean
-  start: string
-  end: string
-  timezone: string
   end_policy: 'finish_batch' | 'wait_next_window'
+  windows?: Window[]
 }
 interface Schedule {
   policy: Policy
   open_now: boolean
   next_window_at: string
 }
+type Draft = Omit<Policy, 'windows'> & { windows: (Window & { id: string })[] }
+const beijingTimezone = 'Asia/Shanghai'
+
+function toMinutes(value: string) {
+  const clock = normalizeClockTime(value)
+  if (!clockTimePattern.test(clock)) return null
+  const [hour, minute] = clock.split(':').map(Number)
+  return hour * 60 + minute
+}
+
+function sortWindows<T extends Window>(windows: T[]) {
+  // 没有合法开始时间的草稿留在末尾，方便连续填写。
+  return [...windows].sort((left, right) =>
+    (toMinutes(left.start) ?? minutesPerDay) - (toMinutes(right.start) ?? minutesPerDay))
+}
+
+const editable = (policy: Policy): Draft => ({
+  ...policy,
+  windows: sortWindows(policy.windows ?? [{ start: policy.start, end: policy.end }])
+    .map(window => ({ ...window, id: crypto.randomUUID() })),
+})
+
+function rangesOf(windows: Window[]): MinuteRange[] {
+  // 跨午夜的时段在钟面上分成当天末尾与次日开头。
+  return windows.flatMap<MinuteRange>(window => {
+    const start = toMinutes(window.start)
+    const end = toMinutes(window.end)
+    if (start === null || end === null || start === end) return []
+    if (start < end) return [[start, end]]
+    return end ? [[0, end], [start, minutesPerDay]] : [[start, minutesPerDay]]
+  }).sort(([left], [right]) => left - right)
+}
+
 export default function LLMSchedule() {
   const { invalidate, notify } = useAppState()
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [saved, setSaved] = useState<Schedule | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const policy = useLiveValue<Policy | null>(null)
-  const saved = useLiveValue<Schedule | null>(null)
-  const error = useLiveValue('')
-  const busy = useLiveValue(false)
   async function load() {
     try {
-      const data = await api<Schedule>('/model-settings/schedule')
-      saved.current = data
-      policy.current = { ...data.policy }
-      error.current = ''
+      const result = await api<Schedule>('/model-settings/schedule')
+      setSaved(result)
+      setDraft(editable(result.policy))
+      setError('')
     } catch (e) {
-      error.current = (e as Error).message
+      setError((e as Error).message)
     }
   }
+  useEffect(() => { void load() }, [])
+
+  function update(patch: Partial<Draft>) {
+    setError('')
+    setDraft(current => current && { ...current, ...patch })
+  }
+
+  function changeWindow(id: string, field: keyof Window, value: string) {
+    setError('')
+    setDraft(current => current && {
+      ...current,
+      windows: current.windows.map(window => window.id === id ? { ...window, [field]: value } : window),
+    })
+  }
+
+  function finishEditingWindow(event: React.FocusEvent<HTMLDivElement>) {
+    if (event.currentTarget.contains(event.relatedTarget)) return
+    // 移到同一行的结束时间、滚轮时保留位置，离开这一行再调整顺序。
+    setDraft(current => {
+      if (!current) return current
+      const windows = sortWindows(current.windows)
+      return windows.some((window, index) => window !== current.windows[index])
+        ? { ...current, windows } : current
+    })
+  }
+
+  const supportsMultiple = Array.isArray(saved?.policy.windows)
+
   async function save() {
-    if (busy.current || !policy.current || !saved.current) return
-    // 手输支持中文冒号；关闭调度时丢弃隐藏字段中的非法草稿，避免无法关闭。
-    for (const field of ['start', 'end'] as const) {
-      const normalized = policy.current[field].trim().replace('：', ':')
-      if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(normalized)) {
-        if (policy.current.enabled) {
-          error.current = '请输入有效时间（00:00–23:59）。'
-          return
-        }
-        policy.current[field] = saved.current.policy[field]
-      } else policy.current[field] = normalized
-    }
-    if (policy.current.enabled && policy.current.start === policy.current.end) {
-      error.current = '开始和结束时间不能相同；全天执行请关闭调度。'
+    if (busy || !draft || !saved) return
+    // 关闭调度时保留上一次有效的时段，避免非法草稿阻止切回即时处理。
+    const windows = sortWindows(draft.enabled
+      ? draft.windows.map(({ start, end }) => ({ start: normalizeClockTime(start), end: normalizeClockTime(end) }))
+      : saved.policy.windows ?? [{ start: saved.policy.start, end: saved.policy.end }])
+    if (windows.some(({ start, end }) => !clockTimePattern.test(start) || !clockTimePattern.test(end))) {
+      setError('请输入有效时间（00:00–23:59）。')
       return
     }
-    busy.current = true
-    error.current = ''
+    if (draft.enabled && windows.some(({ start, end }) => start === end)) {
+      setError('开始和结束时间不能相同；全天执行请关闭调度。')
+      return
+    }
+    const ranges = rangesOf(windows)
+    if (draft.enabled && ranges.some(([start], index) => index > 0 && start < ranges[index - 1][1])) {
+      setError('执行时段不能重叠。')
+      return
+    }
+    setBusy(true)
+    setError('')
     try {
-      saved.current = await api<Schedule>('/model-settings/schedule', {
+      // 旧后端拒绝未知字段。显式构造请求，同时避免提交界面临时 ID。
+      const result = await api<Schedule>('/model-settings/schedule', {
         method: 'PUT',
-        body: JSON.stringify(policy.current),
+        body: JSON.stringify({
+          enabled: draft.enabled,
+          end_policy: draft.end_policy,
+          ...windows[0],
+          ...(supportsMultiple ? { windows } : { timezone: beijingTimezone }),
+        }),
       })
-      policy.current = { ...saved.current.policy }
+      setSaved(result)
+      setDraft(editable(result.policy))
       invalidate()
       notify('LLM 执行时间已保存，等待任务将按新策略调度。')
     } catch (e) {
-      error.current = (e as Error).message
+      setError(e instanceof ApiError && e.code === 'validation_error' && e.message.includes('body.windows')
+        ? '后端版本暂不支持这组时段，请重启后端并刷新页面后再试。'
+        : (e as Error).message)
     } finally {
-      busy.current = false
+      setBusy(false)
     }
   }
-  function nextTime() {
-    if (!saved.current) return ''
-    return new Intl.DateTimeFormat('zh-CN', {
-      timeZone: saved.current.policy.timezone,
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date(saved.current.next_window_at))
-  }
-  useEffect(() => {
-    void load()
-  }, [])
-  const viewPolicy = policy.current
-  const viewSaved = saved.current
-  const viewError = error.current
-  const viewBusy = busy.current
+
+  const nextTime = saved && new Intl.DateTimeFormat('zh-CN', {
+    timeZone: beijingTimezone, month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(new Date(saved.next_window_at))
+
   return (
-    <>
-      <section className="paper schedule-card" aria-label="LLM 执行时间">
-        <div className="section-title">
-          <h2>LLM 执行时间</h2>
-          {viewSaved ? (
-            <span className="subtle">
-              {!viewSaved.policy.enabled
-                ? '立即处理'
-                : viewSaved.open_now
-                  ? '当前处于执行时段'
-                  : `下次 ${nextTime()} · ${viewSaved.policy.timezone}`}
-            </span>
-          ) : null}
-        </div>
-        <p className="subtle">
-          统一安排分析、关联、Wiki
-          和深层回顾，利用厂商优惠时段；保存资料和本地模型处理照常进行
-        </p>
-        {viewPolicy ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              save()
-            }}
-          >
-            <fieldset disabled={viewBusy}>
-              <label className="schedule-toggle">
-                <input
-                  checked={viewPolicy.enabled}
-                  type="checkbox"
-                  onChange={(event) => {
-                    if (policy.current)
-                      policy.current = {
-                        ...policy.current,
-                        enabled: event.currentTarget.checked,
-                      }
-                  }}
-                />
-                按每日优惠时段运行
-              </label>
-              {viewPolicy.enabled ? (
-                <Fragment>
-                  <div className="schedule-fields">
-                    <TimePicker
-                      value={viewPolicy.start}
-                      label="开始时间"
-                      disabled={viewBusy}
-                      onValueChange={(value) => {
-                        if (policy.current)
-                          policy.current = {
-                            ...policy.current,
-                            start: value as typeof policy.current.start,
-                          }
-                      }}
-                    />
-                    <TimePicker
-                      value={viewPolicy.end}
-                      label="结束时间"
-                      disabled={viewBusy}
-                      onValueChange={(value) => {
-                        if (policy.current)
-                          policy.current = {
-                            ...policy.current,
-                            end: value as typeof policy.current.end,
-                          }
-                      }}
-                    />
-                    <label className="field">
-                      时区
-                      <input
-                        value={viewPolicy.timezone}
-                        required
-                        list="schedule-zones"
-                        placeholder="Asia/Shanghai"
-                        onChange={(event) => {
-                          if (policy.current)
-                            policy.current = {
-                              ...policy.current,
-                              timezone: event.currentTarget
-                                .value as typeof policy.current.timezone,
-                            }
-                        }}
-                      />
-                    </label>
-                  </div>
-                  <p className="subtle">
-                    点击时钟滚动选择小时、分钟，也可直接输入；使用 24
-                    小时制（00:00–23:59）。
-                  </p>
-                  <datalist id="schedule-zones">
-                    <option value="Asia/Shanghai" />
-                    <option value="UTC" />
-                  </datalist>
+    <section className="paper schedule-card" aria-label="LLM 执行时间">
+      <div className="section-title">
+        <h2>LLM 执行时间</h2>
+        {saved && <span className="settings-status">
+          {!saved.policy.enabled ? '立即处理' : saved.open_now ? '时段内' : '下次 ' + nextTime}
+        </span>}
+      </div>
+      {draft ? (
+        <form onSubmit={event => { event.preventDefault(); void save() }}>
+          <fieldset disabled={busy}>
+            <label className="schedule-toggle">
+              <input type="checkbox" checked={draft.enabled}
+                onChange={event => update({ enabled: event.currentTarget.checked })} />
+              按每日优惠时段运行
+            </label>
+            <ScheduleClock ranges={draft.enabled ? rangesOf(draft.windows) : [[0, minutesPerDay]]}
+              timezone={beijingTimezone} restricted={draft.enabled} />
+            {draft.enabled && (
+              <>
+                <div className="schedule-windows">
+                  {draft.windows.map((window, index) => (
+                    <div className="schedule-window" key={window.id} onBlur={finishEditingWindow}>
+                      <TimePicker label={index ? '开始时间 ' + (index + 1) : '开始时间'}
+                        value={window.start} disabled={busy}
+                        onValueChange={value => changeWindow(window.id, 'start', value)} />
+                      <TimePicker label={index ? '结束时间 ' + (index + 1) : '结束时间'}
+                        value={window.end} disabled={busy}
+                        onValueChange={value => changeWindow(window.id, 'end', value)} />
+                      {draft.windows.length > 1 && (
+                        <button type="button" className="text-link remove-window"
+                          aria-label={'移除执行时段 ' + (index + 1)}
+                          onClick={() => update({ windows: draft.windows.filter(item => item.id !== window.id) })}>
+                          移除
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="schedule-add">
+                  {supportsMultiple && (
+                    <button type="button" className="text-link" disabled={draft.windows.length >= 8}
+                      onClick={() => update({ windows: [...draft.windows, { start: '', end: '', id: crypto.randomUUID() }] })}>
+                      ＋ 添加时段
+                    </button>
+                  )}
+                  <span className="subtle">北京时间 · 支持跨午夜</span>
+                </div>
+                {!supportsMultiple && <p className="subtle schedule-note">当前后端支持单个时段，重启后端并刷新后可添加多个时段。</p>}
+                <div className="schedule-fields">
                   <label className="field">
                     结束时的处理方式
-                    <select
-                      value={viewPolicy.end_policy}
-                      aria-label="结束时的处理方式"
-                      onChange={(event) => {
-                        if (policy.current)
-                          policy.current = {
-                            ...policy.current,
-                            end_policy: event.currentTarget
-                              .value as typeof policy.current.end_policy,
-                          }
-                      }}
-                    >
+                    <select aria-label="结束时的处理方式" value={draft.end_policy}
+                      onChange={event => update({ end_policy: event.currentTarget.value as Policy['end_policy'] })}>
                       <option value="finish_batch">本批全部完成（默认）</option>
                       <option value="wait_next_window">时段外等待</option>
                     </select>
                   </label>
-                  <p className="subtle">
-                    {viewPolicy.end_policy === 'finish_batch'
-                      ? '时段内进入本批的任务会继续完成；结束后新提交的任务等待下次。'
-                      : '结束后不再发起新请求；在途请求正常完成，剩余步骤等待下次。'}{' '}
-                    支持跨午夜，以所填时区为准。
-                  </p>
-                </Fragment>
-              ) : null}
-            </fieldset>
-            {viewError ? (
-              <div className="error-panel" role="alert">
-                {viewError}
-              </div>
-            ) : null}
-            <div className="schedule-actions">
-              <button className="button" disabled={viewBusy}>
-                {viewBusy ? '保存中…' : '保存执行时间'}
-              </button>
-              <span className="subtle">
-                模型测试始终即时执行；实际折扣以厂商规则为准
-              </span>
-            </div>
-          </form>
-        ) : viewError ? (
-          <div className="error-panel">
-            <p>{viewError}</p>
-            <button
-              className="button"
-              onClick={() => {
-                void load()
-              }}
-            >
-              重新读取
+                </div>
+                <p className="subtle schedule-note">
+                  {draft.end_policy === 'finish_batch'
+                    ? '时段内进入本批的任务继续完成，新任务等待下次。'
+                    : '时段结束后，在途请求正常完成，后续请求等待下次。'}
+                </p>
+              </>
+            )}
+          </fieldset>
+          {error && <div className="error-panel" role="alert">{error}</div>}
+          <div className="schedule-actions">
+            <button className="button small" disabled={busy}>
+              {busy ? '保存中…' : '保存执行时间'}
             </button>
-            <p>更新项目后请重启后端再刷新</p>
           </div>
-        ) : null}
-      </section>
-    </>
+        </form>
+      ) : error ? (
+        <div className="error-panel">
+          <p>{error}</p><button className="button small" onClick={load}>重新读取</button>
+        </div>
+      ) : <p className="subtle" role="status">正在读取执行时间…</p>}
+    </section>
   )
 }

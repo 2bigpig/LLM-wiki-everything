@@ -18,6 +18,7 @@ import {
   relationLabels,
   type MediaPreview,
   type RecordDetail,
+  type RecordItem,
   type Source,
 } from '../../api'
 import { useAppState } from '../../state'
@@ -25,7 +26,7 @@ import Icon from '../../components/Icon'
 import { StepPlayer } from '../../components/bencho/step-player/StepPlayer'
 import StatusBadge from '../../components/StatusBadge'
 import MarkdownContent from '../../components/MarkdownContent'
-import Dialog from '../../components/Dialog'
+import RecordEditDialog from './RecordEditDialog'
 import CaptureParts from './CaptureParts'
 export default function RecordView() {
   const { invalidate, notify, refreshVersion } = useAppState()
@@ -38,19 +39,13 @@ export default function RecordView() {
   const tab = useLiveValue('analysis')
   const analysisId = useLiveValue('')
   const selectedAttachment = useLiveValue('')
-  const editing = useLiveValue(false)
+  const editing = useLiveValue<RecordItem | null>(null)
   const highlighted = useLiveValue('')
   const selectedPlatform = useLiveValue('')
   const failedMedia = useLiveValue('')
   const failedThumbnails = useLiveValue<Record<string, boolean>>({})
   const mediaChosen = useLiveValue(false)
   const seekTime = useLiveValue<number | null>(null)
-  const editForm = useLiveValue({
-    title: '',
-    content: '',
-    notes: '',
-    purpose: 'auto',
-  })
   const media = useRef<HTMLMediaElement>(null)
   const inputStatus: Record<string, string> = {
     queued: '等待读取',
@@ -203,31 +198,7 @@ export default function RecordView() {
     }
   }
   function beginEdit() {
-    if (!record.current) return
-    const { title, content, notes, purpose } = record.current
-    editForm.current = { title, content, notes, purpose }
-    editing.current = true
-  }
-  async function saveEdit() {
-    if (!record.current) return
-    busy.current = true
-    try {
-      await api('/records/' + record.current.id, {
-        method: 'PUT',
-        body: JSON.stringify({
-          ...editForm.current,
-          version: record.current.version,
-        }),
-      })
-      editing.current = false
-      invalidate()
-      await load()
-      notify('修改已保存，将整理新版本。')
-    } catch (e) {
-      notify((e as Error).message, true)
-    } finally {
-      busy.current = false
-    }
+    editing.current = record.current
   }
   async function feedback(id: string, value: string) {
     try {
@@ -322,7 +293,6 @@ export default function RecordView() {
   const viewAttachment = attachment()
   const viewVisibleSources = visibleSources()
   const viewHighlighted = highlighted.current
-  const viewEditForm = editForm.current
   const viewEditing = editing.current
   return (
     <>
@@ -1214,108 +1184,10 @@ export default function RecordView() {
           </div>
         </Fragment>
       )}
-      {viewEditing && viewRecord ? (
-        <Dialog
-          label="编辑原始记录"
-          onDismiss={() => {
-            editing.current = false
-          }}
-        >
-          <form
-            className="edit-panel"
-            onSubmit={(event) => {
-              event.preventDefault()
-              saveEdit()
-            }}
-          >
-            <div className="section-title">
-              <h2>编辑原始记录</h2>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="关闭编辑"
-                onClick={() => {
-                  editing.current = false
-                }}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-            <label className="field">
-              标题
-              <input
-                value={viewEditForm.title}
-                required
-                maxLength={300}
-                onChange={(event) => {
-                  if (editForm.current)
-                    editForm.current = {
-                      ...editForm.current,
-                      title: event.currentTarget
-                        .value as typeof editForm.current.title,
-                    }
-                }}
-              />
-            </label>
-            <label className="field">
-              原文
-              <textarea
-                value={viewEditForm.content}
-                rows={10}
-                maxLength={200000}
-                onChange={(event) => {
-                  if (editForm.current)
-                    editForm.current = {
-                      ...editForm.current,
-                      content: event.currentTarget
-                        .value as typeof editForm.current.content,
-                    }
-                }}
-              />
-            </label>
-            <label className="field">
-              个人备注
-              <textarea
-                value={viewEditForm.notes}
-                rows={3}
-                onChange={(event) => {
-                  if (editForm.current)
-                    editForm.current = {
-                      ...editForm.current,
-                      notes: event.currentTarget
-                        .value as typeof editForm.current.notes,
-                    }
-                }}
-              />
-            </label>
-            <label className="field">
-              整理用途
-              <select
-                value={viewEditForm.purpose}
-                onChange={(event) => {
-                  if (editForm.current)
-                    editForm.current = {
-                      ...editForm.current,
-                      purpose: event.currentTarget
-                        .value as typeof editForm.current.purpose,
-                    }
-                }}
-              >
-                <option value="auto">自动判断</option>
-                <option value="learning">学习资料</option>
-                <option value="interview">面试复盘</option>
-                <option value="note">个人随笔</option>
-              </select>
-            </label>
-            <p className="subtle">
-              保存后创建新的原件版本。旧引用继续保留，并标明历史版本。
-            </p>
-            <button className="button primary" disabled={viewBusy}>
-              {viewBusy ? '保存中…' : '保存并整理新版本'}
-            </button>
-          </form>
-        </Dialog>
-      ) : null}
+      {viewEditing && (
+        <RecordEditDialog record={viewEditing} onDismiss={() => { editing.current = null }}
+          onSaved={() => { editing.current = null; void load() }} />
+      )}
     </>
   )
 }
