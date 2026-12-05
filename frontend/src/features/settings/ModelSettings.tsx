@@ -3,8 +3,15 @@ import { useLiveValue } from '../../reactSupport'
 import { api, post } from '../../api'
 import { useAppState } from '../../state'
 import SecretInput from '../../components/SecretInput'
-import type { Connection, Overview, Profile } from './types'
+import type { Connection, LimitField, ModelCapabilities, OutputParameter, Overview, Profile, TokenLimits } from './types'
 import './ModelSettings.css'
+
+type ModelForm = Pick<Profile, 'connection_id' | 'name' | 'model' | 'kind' | 'enabled' | 'timeout_seconds' |
+  'max_output_tokens' | 'temperature' | 'thinking' | 'api_version'> & {
+  limit_overrides: TokenLimits
+  output_parameter: OutputParameter | null
+}
+
 export default function ModelSettings(props: {} & { onChanged: () => void }) {
   const { invalidate, notify } = useAppState()
 
@@ -24,7 +31,7 @@ export default function ModelSettings(props: {} & { onChanged: () => void }) {
     base_url: '',
     enabled: true,
   })
-  const model = useLiveValue({
+  const model = useLiveValue<ModelForm>({
     connection_id: '',
     name: '',
     model: '',
@@ -32,10 +39,50 @@ export default function ModelSettings(props: {} & { onChanged: () => void }) {
     enabled: true,
     timeout_seconds: 180,
     max_output_tokens: 2400,
-    temperature: null as number | null,
+    temperature: null,
     thinking: 'default',
     api_version: '2024-10-21',
+    limit_overrides: {},
+    output_parameter: null,
   })
+  const capabilities = useLiveValue<ModelCapabilities | null>(null)
+  const capabilityBusy = useLiveValue(false)
+  const capabilityMessage = useLiveValue('')
+  const capabilityRequest = useRef<AbortController | null>(null)
+  const [limitConnection, limitModel] = [model.current.connection_id, model.current.model.trim()]
+  async function loadCapabilities(refresh = false) {
+    capabilityRequest.current?.abort()
+    const controller = new AbortController()
+    capabilityRequest.current = controller
+    if (!limitConnection || !limitModel || !modelDialog.current?.open) return
+    capabilityBusy.current = true
+    capabilityMessage.current = ''
+    try {
+      const result = await api<ModelCapabilities>('/model-settings/connections/' + limitConnection + '/capabilities', {
+        method: 'POST', body: JSON.stringify({ model: limitModel, refresh }), signal: controller.signal,
+      })
+      if (!controller.signal.aborted) {
+        capabilities.current = result
+        if (refresh) capabilityMessage.current = Object.values(result.origins).includes('provider')
+          ? '已读取可用的厂商规格。' : '已检查厂商，当前使用目录或手动规格。'
+      }
+    } catch {
+      if (!controller.signal.aborted && refresh) capabilityMessage.current = '规格暂时无法读取，可继续手动配置。'
+    } finally {
+      if (!controller.signal.aborted) capabilityBusy.current = false
+    }
+  }
+  useEffect(() => {
+    capabilityRequest.current?.abort()
+    capabilityBusy.current = false
+    capabilityMessage.current = ''
+    capabilities.current = null
+    const timer = window.setTimeout(() => { void loadCapabilities() }, 350)
+    return () => {
+      window.clearTimeout(timer)
+      capabilityRequest.current?.abort()
+    }
+  }, [limitConnection, limitModel])
   const protocols = ['openai', 'azure', 'anthropic', 'google', 'deepseek']
   const llmConnections = () =>
     data.current?.connections.filter(
@@ -135,9 +182,15 @@ export default function ModelSettings(props: {} & { onChanged: () => void }) {
       temperature: row?.temperature ?? null,
       thinking: row?.thinking || 'default',
       api_version: row?.api_version || '2024-10-21',
+      limit_overrides: row?.limit_overrides ?? {},
+      output_parameter: row?.output_parameter ?? null,
     }
     modelDialog.current?.showModal()
   }
+  const limitFields: { id: LimitField; name: string }[] = [
+    { id: 'input', name: '最大输入' }, { id: 'output', name: '模型最大输出' }, { id: 'context', name: '上下文窗口' },
+  ]
+  const originLabels = { provider: '厂商', catalog: '开源目录', manual: '部署配置' }
   async function saveModel() {
     const saved = await perform(
       () =>
@@ -609,8 +662,9 @@ export default function ModelSettings(props: {} & { onChanged: () => void }) {
                   if (model.current)
                     model.current = {
                       ...model.current,
-                      connection_id: event.currentTarget
-                        .value as typeof model.current.connection_id,
+                      connection_id: event.currentTarget.value,
+                      limit_overrides: {},
+                      output_parameter: null,
                     }
                 }}
               >
@@ -648,8 +702,9 @@ export default function ModelSettings(props: {} & { onChanged: () => void }) {
                   if (model.current)
                     model.current = {
                       ...model.current,
-                      model: event.currentTarget
-                        .value as typeof model.current.model,
+                      model: event.currentTarget.value,
+                      limit_overrides: {},
+                      output_parameter: null,
                     }
                 }}
               />
@@ -677,7 +732,8 @@ export default function ModelSettings(props: {} & { onChanged: () => void }) {
                 value={viewModel.max_output_tokens ?? ''}
                 type="number"
                 min="16"
-                max="200000"
+                max={Math.min(data.current?.defaults.max_output_tokens_limit ?? 1_000_000,
+                  viewModel.limit_overrides.output ?? capabilities.current?.limits.output ?? 1_000_000)}
                 required
                 onChange={(event) => {
                   if (model.current)
@@ -689,8 +745,56 @@ export default function ModelSettings(props: {} & { onChanged: () => void }) {
               />
             </label>
           </div>
+          <section className="model-token-limits" aria-label="模型能力">
+            <div className="section-title">
+              <strong>模型能力</strong>
+              <button className="button small" type="button" disabled={!limitModel || !limitConnection || capabilityBusy.current}
+                onClick={() => { void loadCapabilities(true) }}>刷新能力</button>
+            </div>
+            <dl>
+              {limitFields.map(({ id, name }) => {
+                const savedModel = data.current?.models.find(row => row.id === modelId.current &&
+                  row.model === limitModel && row.connection_id === limitConnection)
+                const selected = capabilities.current ?? savedModel?.capabilities
+                const value = viewModel.limit_overrides[id] ?? selected?.limits[id]
+                const origin = viewModel.limit_overrides[id] ? 'manual' : selected?.origins[id]
+                return <div key={id}><dt>{name}</dt>
+                  <dd>{value?.toLocaleString() ?? '未确认'} {origin && <small>{originLabels[origin]}</small>}</dd></div>
+              })}
+            </dl>
+            {capabilityMessage.current && <p role="status">{capabilityMessage.current}</p>}
+            {capabilities.current?.limits.output && <button type="button" className="text-link"
+              onClick={() => {
+                const limit = viewModel.limit_overrides.output ?? capabilities.current?.limits.output
+                if (limit) model.current = { ...model.current, max_output_tokens: Math.min(limit, 1_000_000) }
+              }}>使用模型输出上限</button>}
+          </section>
           <details>
             <summary>更多参数</summary>
+            <fieldset className="model-form-grid">
+              <legend>实际部署覆盖</legend>
+              {limitFields.map(({ id, name }) => <label className="field" key={id}>{name}
+                <input type="number" min={id === 'output' ? 16 : id === 'context' ? 32 : 1}
+                  placeholder="自动读取"
+                  value={viewModel.limit_overrides[id] ?? ''}
+                  onChange={(event) => {
+                    const next = { ...model.current.limit_overrides }
+                    if (event.currentTarget.value) next[id] = Number(event.currentTarget.value)
+                    else delete next[id]
+                    model.current = { ...model.current, limit_overrides: next }
+                  }} />
+              </label>)}
+              <label className="field">兼容接口输出参数
+                <select value={viewModel.output_parameter ?? ''} onChange={(event) => {
+                  const value = event.currentTarget.value
+                  model.current = { ...model.current,
+                    output_parameter: value === 'max_tokens' || value === 'max_completion_tokens' ? value : null }
+                }}>
+                  <option value="">自动</option><option value="max_tokens">max_tokens</option>
+                  <option value="max_completion_tokens">max_completion_tokens</option>
+                </select>
+              </label>
+            </fieldset>
             <div className="model-form-grid">
               <label className="field">
                 Temperature（空值使用厂商默认）

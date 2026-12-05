@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,8 +44,17 @@ class Record(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     purpose: Mapped[str] = mapped_column(String(20), default="auto")
     version: Mapped[int] = mapped_column(Integer, default=1)
+    # 版本用于后台处理；编辑版本单独控制表单并发。
+    edit_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    private_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    knowledge_changes: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    # 原文修订和知识处理编号分离。轻微修订保留现有任务的冻结正文。
+    source_edit: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
     coverage: Mapped[dict] = mapped_column(JSON, default=dict)
+    # 回收站借用归档对后台任务的排除条件，同时保留删除前的归档选择。
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    previously_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
@@ -96,11 +106,22 @@ class Source(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(200))
 
 
+class RecordSourceUse(Base):
+    """新处理版本复用旧证据时的归属，原始来源及引用标识始终保留。"""
+
+    __tablename__ = "record_source_uses"
+    __table_args__ = (Index("ix_record_source_uses_input_id", "input_id"),)
+    source_id: Mapped[str] = mapped_column(ForeignKey("sources.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    input_id: Mapped[str] = mapped_column(ForeignKey("capture_inputs.id"))
+
+
 class ProcessingRun(Base):
     __tablename__ = "processing_runs"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     record_id: Mapped[str] = mapped_column(ForeignKey("records.id"), index=True)
     version: Mapped[int] = mapped_column(Integer)
+    original_version: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
     stage: Mapped[str] = mapped_column(String(30), default="queued")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
@@ -153,7 +174,25 @@ class WikiPage(Base):
     personal: Mapped[str] = mapped_column(Text, default="")
     version: Mapped[int] = mapped_column(Integer, default=0)
     source_ids: Mapped[list] = mapped_column(JSON, default=list)
+    sections: Mapped[list | None] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class WikiRepair(Base):
+    """每个受影响页面一份待办，重新派发时以代号区分在途旧请求。"""
+    __tablename__ = "wiki_repairs"
+    id: Mapped[str] = mapped_column(ForeignKey("wiki_pages.id"), primary_key=True)
+    generation: Mapped[str] = mapped_column(String(36), default=new_id)
+    status: Mapped[str] = mapped_column(String(30), default="manual")
+    revision_id: Mapped[str | None] = mapped_column(String(36))
+    error: Mapped[str | None] = mapped_column(Text)
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FileRemoval(Base):
+    """原件删除与业务事务一起登记，文件被占用时由 Worker 再清理。"""
+    __tablename__ = "file_removals"
+    storage_key: Mapped[str] = mapped_column(Text, primary_key=True)
 
 
 class WikiRevision(Base):
@@ -166,6 +205,7 @@ class WikiRevision(Base):
     generated: Mapped[str] = mapped_column(Text)
     personal: Mapped[str] = mapped_column(Text)
     source_ids: Mapped[list] = mapped_column(JSON)
+    sections: Mapped[list | None] = mapped_column(JSON)
     actor: Mapped[str] = mapped_column(String(20))
     change_note: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -187,6 +227,7 @@ class ModelCall(Base):
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     response: Mapped[dict | None] = mapped_column(JSON)
+    receipt: Mapped[dict | None] = mapped_column(JSON)
     duration_seconds: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
@@ -355,6 +396,7 @@ class RecordTopic(Base):
     version: Mapped[int] = mapped_column(Integer)
     topic_id: Mapped[str] = mapped_column(ForeignKey("topics.id"), index=True)
     scope: Mapped[str] = mapped_column(String(36), default="record")
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     source_ids: Mapped[list] = mapped_column(JSON, default=list)
     feedback: Mapped[str] = mapped_column(String(20), default="suggested")
 

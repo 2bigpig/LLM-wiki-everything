@@ -7,14 +7,21 @@ import httpx
 import procrastinate
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from openai import LengthFinishReasonError
+from openai.types.chat import ChatCompletion
 from sqlalchemy import select, text
 from test_model_management import add_model
 from test_model_management import management as management
 
 from wiki_app import db
 from wiki_app.config import get_settings
-from wiki_app.errors import AppError, RetryableModelError
-from wiki_app.models import ModelCall, ProcessingRun
+from wiki_app.errors import (
+    AppError,
+    ModelOutputTruncated,
+    ModelRequestUncertain,
+    RetryableModelError,
+)
+from wiki_app.models import ModelCall, ProcessingRun, Record
 from wiki_app.modules.model_management import calls, service
 from wiki_app.modules.processing import graph
 from wiki_app.queue_lifecycle import claim_run, enqueue_once, recover_stalled_job
@@ -72,6 +79,7 @@ def test_orphan_recovery_and_inflight_deduplication(client):
                 """), {"key": key}).all())
                 assert jobs == {job_id: "failed", duplicate: "cancelled"}
                 assert session.scalar(select(ModelCall.charged_tokens)) == 91
+                assert session.scalar(select(ModelCall.status)) == "unknown"
 
             other = capture(client)
             other_job = enqueue(other)
@@ -128,11 +136,52 @@ def test_ambiguous_model_request_is_not_replayed(management):
         raise httpx.ReadTimeout("厂商请求结果未确认")
 
     options = {"run_id": run_id, "stage": "analyze:0", "request_hash": "f" * 64}
-    with pytest.raises(AppError) as first:
+    with pytest.raises(ModelRequestUncertain):
         calls.execute(config, "llm", 40, request, **options)
-    assert not isinstance(first.value, RetryableModelError)
-    with pytest.raises(AppError) as second:
+    with pytest.raises(ModelRequestUncertain):
         calls.execute(config, "llm", 40, lambda _: pytest.fail("不应再次调用模型"), **options)
-    assert second.value.code == "model_request_uncertain"
+
+    with db.transaction() as session:
+        run = session.get(ProcessingRun, run_id)
+        record_id = run.record_id
+        session.get(Record, record_id).status = "failed"
+        run.status = "failed"
+        run.error = ModelRequestUncertain.message
+
+    path = f"/api/records/{record_id}"
+    detail = management.get(path).json()
+    assert detail["runs"][0]["error_code"] == ModelRequestUncertain.code
+    assert management.post(path + "/retry").status_code == 409
+    fresh = management.post(path + "/reanalyze")
+    assert fresh.is_success
+    assert fresh.json()["id"] != run_id
     with db.SessionLocal() as session:
+        assert session.get(ProcessingRun, run_id).status == "failed"
         assert session.scalars(select(ModelCall.status)).all() == ["unknown"]
+
+
+def test_truncated_provider_receipt_charges_actual_usage_once(management):
+    _, model, _ = add_model(management)
+    management.put("/api/model-settings/bindings", json={"bindings": {"default": model["id"]}})
+    run_id = capture(management)
+    with db.transaction() as session:
+        config = service.resolve_run(session, run_id, "analyze")
+
+    def request(_):
+        raise LengthFinishReasonError(completion=ChatCompletion(
+            id="chatcmpl-local-fixture", choices=[], created=0, model="local",
+            object="chat.completion", usage={"prompt_tokens": 13, "completion_tokens": 7, "total_tokens": 20},
+        ))
+
+    with pytest.raises(ModelOutputTruncated):
+        calls.execute(config, "llm", 91, request, run_id=run_id,
+                      stage="analyze:0", request_hash="ab" * 32)
+    with db.SessionLocal() as session:
+        call = session.scalar(select(ModelCall))
+        assert call.status == "truncated" and call.charged_tokens == 20
+        assert call.receipt["provider_id"] == "chatcmpl-local-fixture"
+        identifier = call.id
+    calls.finish(identifier, {"usage": {"input_tokens": 95, "output_tokens": 0}}, 5, "succeeded")
+    with db.SessionLocal() as session:
+        call = session.get(ModelCall, identifier)
+        assert call.status == "truncated" and call.charged_tokens == 20

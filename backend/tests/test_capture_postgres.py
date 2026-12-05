@@ -101,10 +101,12 @@ def test_legacy_data_backfill_keeps_ids_dates_and_citations(native):
             version=1, source_ids=["legacy-source"], updated_at=clock))
     command.upgrade(config, "head")
     from wiki_app.modules.model_management.scheduling import prepare_schema
+
     prepare_schema(db.engine)
     with db.transaction() as session:
         record = session.get(Record, "legacy-video")
         assert record.created_at == clock and record.notes == "保留旧备注"
+        assert record.edit_version == record.version and record.private_notes == ""
         assert session.get(Source, "legacy-source").input_id
         assert session.get(Source, "legacy-asr").input_id == session.get(Source, "legacy-source").input_id
         assert session.get(WikiPage, "legacy-wiki").source_ids == ["legacy-source"]
@@ -126,6 +128,7 @@ def test_concurrent_captures_and_daily_batch_are_idempotent(native):
     _, config = native
     command.upgrade(config, "head")
     from wiki_app.modules.model_management.scheduling import prepare_schema
+
     prepare_schema(db.engine)
     with TestClient(app) as client:
         def submit(key):

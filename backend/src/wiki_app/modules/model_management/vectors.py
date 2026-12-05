@@ -12,12 +12,13 @@ from wiki_app.models import (
     Source,
     SourceVector,
 )
+from wiki_app.modules.capture.evidence import source_in_version
 
 from . import calls, service
 
 
 def eligible():
-    return select(Source).join(Record).where(Record.archived.is_(False), Source.version == Record.version)
+    return select(Source).join(Record).where(Record.archived.is_(False), source_in_version(Record.version))
 
 
 def missing(session, space_id, limit=None):
@@ -41,7 +42,7 @@ def list_spaces(session):
         revision = session.get(ModelRevision, row.revision_id)
         model = session.get(ManagedModel, revision.model_id)
         indexed = session.scalar(select(func.count()).select_from(SourceVector).join(Source).join(Record)
-            .where(SourceVector.space_id == row.id, Record.archived.is_(False), Source.version == Record.version))
+            .where(SourceVector.space_id == row.id, Record.archived.is_(False), source_in_version(Record.version)))
         result.append({"id": row.id, "model_name": model.name, "model": revision.config["model"],
             "revision_id": row.revision_id, "status": row.status, "indexed": indexed, "total": total,
             "error": row.error, "activate_when_ready": row.activate_when_ready})

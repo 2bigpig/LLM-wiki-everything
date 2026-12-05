@@ -7,6 +7,7 @@ from wiki_app.config import get_settings
 from wiki_app.errors import AppError, BudgetExceeded, ConfigurationRequired
 from wiki_app.integrations import llm
 from wiki_app.models import CaptureInsight, ProcessingRun, Record, Source
+from wiki_app.modules.capture.evidence import source_in_version
 from wiki_app.modules.capture.service import history_matches
 from wiki_app.modules.graph.service import valid_evidence
 from wiki_app.modules.model_management.budget import DailyBudgetExceeded
@@ -21,7 +22,7 @@ def insight_context(session, record, run):
         return None
     # 只分析两次收藏的明确文字/备注，不凭视频内容推断个人情感。
     query = select(Source).join(Record).where(
-        Source.version == Record.version,
+        source_in_version(Record.version),
         Record.archived.is_(False), Source.method.in_(("user_text", "user_note"))
     ).order_by((Source.method == "user_note").desc(), Record.created_at.desc(), Source.id)
     # 为新旧两次表达各保留额度，避免当前长文分段挤掉历史备注。

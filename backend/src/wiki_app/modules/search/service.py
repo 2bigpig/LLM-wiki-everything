@@ -13,9 +13,20 @@ from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError, ConfigurationRequired
 from wiki_app.models import Analysis, CaptureInput, Record, Source, SourceVector
+from wiki_app.modules.capture.evidence import input_in_version, source_in_version
 from wiki_app.modules.model_management import calls, vectors
 
 logger = logging.getLogger(__name__)
+# 固定 BGE-M3 的余弦下限。测试集的同义召回最低约 .599，随机串最高约 .541。
+SEMANTIC_MIN_SIMILARITY = 0.58
+# 多词查询的虚词不单独作为命中证据；单词查询仍支持原样查找。
+QUERY_CONNECTORS = {"的", "了", "是", "用", "与", "和", "及", "或", "怎么", "如何", "the", "of", "and", "to", "for"}
+
+
+def identifier_query(value: str) -> bool:
+    """字母与数字组成的编号使用完整词匹配，避免把相似编号当作同一资料。"""
+    value = value.strip()
+    return bool(re.fullmatch(r"(?=.*[a-zA-Z])(?=.*[0-9])[a-zA-Z0-9_.+-]+", value))
 
 
 def terms(value: str) -> list[str]:
@@ -85,7 +96,7 @@ def index_sources(record_id: str, version: int):
             session.scalars(
                 select(Source).where(
                     Source.record_id == record_id,
-                    Source.version == version,
+                    source_in_version(version),
                     ~select(SourceVector.id).where(SourceVector.source_id == Source.id,
                         SourceVector.space_id == space_id).exists(),
                 )
@@ -108,7 +119,8 @@ def retrieve(query: str, limit: int | None = None, exclude_record: str | None = 
              warnings: list[str] | None = None) -> list[dict]:
     settings = get_settings()
     limit = settings.search_default_limit if limit is None else limit
-    tokens = terms(query)[:settings.search_max_terms]
+    words = terms(query)
+    tokens = ([word for word in words if word not in QUERY_CONNECTORS] or words)[:settings.search_max_terms]
     if not tokens:
         return []
     with db.transaction() as session:
@@ -117,8 +129,8 @@ def retrieve(query: str, limit: int | None = None, exclude_record: str | None = 
         identity = func.coalesce(CaptureInput.resource_id, Source.id)
         representatives = select(Source.id.label("source_id"), func.row_number().over(
             partition_by=(identity, Source.text), order_by=(Record.created_at.desc(), Source.id)
-        ).label("position")).join(Record).outerjoin(CaptureInput, CaptureInput.id == Source.input_id).where(
-            Record.archived.is_(False), Source.version == Record.version)
+        ).label("position")).join(Record).outerjoin(CaptureInput, CaptureInput.id == input_in_version(Record.version)).where(
+            Record.archived.is_(False), source_in_version(Record.version))
         if exclude_record:
             representatives = representatives.where(Source.record_id != exclude_record)
         representatives = representatives.subquery()
@@ -129,7 +141,7 @@ def retrieve(query: str, limit: int | None = None, exclude_record: str | None = 
             .where(
                 representatives.c.position == 1,
                 Record.archived.is_(False),
-                Source.version == Record.version,
+                source_in_version(Record.version),
             )
         )
         if exclude_record:
@@ -154,22 +166,31 @@ def retrieve(query: str, limit: int | None = None, exclude_record: str | None = 
             matches = [Source.search_text.contains(t, autoescape=True) for t in tokens]
             score = sum(case((match, 1), else_=0) for match in matches)
             keyword = base.where(or_(*matches)).order_by(score.desc(), Source.id).limit(settings.search_candidates)
+        exact_identifier = identifier_query(query)
+        if exact_identifier:
+            normalized = query.strip().lower()
+            boundary = r"[^a-z0-9_.+\-]"
+            pattern = rf"(^|{boundary}){re.escape(normalized)}($|{boundary})"
+            keyword = base.where(or_(func.lower(Source.text).regexp_match(pattern),
+                func.lower(Record.title).regexp_match(pattern))).order_by(Source.id).limit(settings.search_candidates)
         lists = [list(session.execute(keyword))]
-        settings = get_settings()
-        if db.engine.dialect.name == "postgresql":
+        if not exact_identifier and db.engine.dialect.name == "postgresql":
             try:
                 space_id, config = vectors.active_config(session)
                 if config:
                     vector = embed([query], config)[0]
+                    distance = SourceVector.embedding.cosine_distance(vector)
                     semantic = base.join(SourceVector, SourceVector.source_id == Source.id).where(
-                        SourceVector.space_id == space_id).order_by(
-                        SourceVector.embedding.cosine_distance(vector), Source.id).limit(settings.search_candidates)
+                        SourceVector.space_id == space_id, distance <= 1 - SEMANTIC_MIN_SIMILARITY
+                    ).order_by(distance, Source.id).limit(settings.search_candidates)
                     lists.append(list(session.execute(semantic)))
             except AppError:
                 if warnings is not None:
                     warnings.append("语义检索暂不可用，本次使用关键词检索。")
                 logger.warning("语义检索暂不可用，本次使用关键词")
         fused: dict[str, dict] = {}
+        exact: dict[str, int] = {}
+        phrase = query.strip().casefold()
         for ranked in lists:
             for rank, (source, record) in enumerate(ranked, 1):
                 hit = fused.setdefault(
@@ -185,7 +206,9 @@ def retrieve(query: str, limit: int | None = None, exclude_record: str | None = 
                     },
                 )
                 hit["score"] += 1 / (settings.search_rrf_k + rank)
-        return sorted(fused.values(), key=lambda hit: (-hit["score"], hit["id"]))[:limit]
+                title = record.title.casefold()
+                exact[source.id] = (2 if phrase in title else int(phrase in source.text.casefold()))
+        return sorted(fused.values(), key=lambda hit: (-exact[hit["id"]], -hit["score"], hit["id"]))[:limit]
 
 
 def latest_analyses(session, record_ids: list[str]) -> dict[str, Analysis]:

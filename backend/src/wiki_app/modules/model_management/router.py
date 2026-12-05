@@ -6,12 +6,20 @@ from fastapi import APIRouter
 from sqlalchemy import select
 
 from wiki_app import db
-from wiki_app.config import LLMScheduleSettings, get_settings
-from wiki_app.errors import AppError
+from wiki_app.config import MAX_LLM_OUTPUT_TOKENS, LLMScheduleSettings, get_settings
+from wiki_app.errors import AppError, ModelInvalidOutput
+from wiki_app.integrations.llm import validate_json
 from wiki_app.models import ManagedModel, ModelConnection, ModelProbe
 
 from . import calls, runtime, scheduling, service, vectors
-from .schemas import BindingsInput, ConnectionInput, ModelInput, ProbeDraft, ProbeInput
+from .schemas import (
+    BindingsInput,
+    CapabilityQuery,
+    ConnectionInput,
+    ModelInput,
+    ProbeDraft,
+    ProbeInput,
+)
 
 router = APIRouter(prefix="/model-settings", tags=["模型管理"])
 
@@ -58,7 +66,8 @@ def settings_view():
     return {**result, "presets": settings.model_management.provider_presets,
             "credential_ready": bool(settings.model_credential_key.get_secret_value()),
             "defaults": {"timeout_seconds": settings.llm_timeout_seconds,
-                         "max_output_tokens": settings.llm_max_output_tokens}}
+                         "max_output_tokens": settings.llm_max_output_tokens,
+                         "max_output_tokens_limit": MAX_LLM_OUTPUT_TOKENS}}
 
 
 @router.post("/connections", status_code=201)
@@ -90,6 +99,19 @@ def discover(identifier: str):
         return {"models": runtime.discover(config, key)}
     except Exception as exc:
         raise runtime.model_error(exc) from None
+
+
+@router.post("/connections/{identifier}/capabilities")
+def model_capabilities(identifier: str, data: CapabilityQuery):
+    from . import capabilities
+
+    with db.SessionLocal() as session:
+        row = editable_connection(session, identifier)
+        if not row or not row.enabled:
+            raise AppError("连接不存在或已停用")
+        config = service.connection_out(row)
+        key = service.decrypt(row.key_cipher) if data.refresh else ""
+    return capabilities.inspect(config, data.model, key=key, online=data.refresh)
 
 
 @router.post("/models", status_code=201)
@@ -145,9 +167,8 @@ def probe(identifier: str, data: ProbeInput):
         schema = ProbeDraft if data.kind == "json" else None
         def validate(result):
             if schema:
-                draft = ProbeDraft.model_validate_json(result["text"])
-                if not draft.ok:
-                    raise ValueError("模型没有遵循测试指令")
+                if not validate_json(result, ProbeDraft)["ok"]:
+                    raise ModelInvalidOutput("回复未确认测试指令")
             elif not result["text"].strip():
                 raise ValueError("空回复")
             return {"ok": True}

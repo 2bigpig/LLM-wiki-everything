@@ -33,7 +33,8 @@ test('C版真实资源封面、收藏历史与手机抽屉', async ({ page }, in
   if (info.project.name === 'desktop') await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/graph')
   await page.getByRole('button', { name: '关系列表', exact: true }).click()
-  const resource = page.locator('.graph-node-button').filter({ hasText: record.url })
+  const resource = page.locator(`[data-node-id="resource:${record.resource}"]`)
+  await expect(resource).not.toContainText(record.url)
   await resource.click()
   const inspector = page.getByRole('region', { name: '内容详情' })
   await expect(inspector.locator('.graph-media img')).toBeVisible()
@@ -118,7 +119,8 @@ test('详情旧响应隔离、失败重试与320px布局', async ({ page }, info
     if (fail) await route.fulfill({ status: 503, json: { detail: '内容详情暂时不可用' } })
     else await route.continue()
   })
-  await page.locator('.graph-node-button').filter({ hasText: record.url }).click()
+  const resource = page.locator(`[data-node-id="resource:${record.resource}"]`)
+  await resource.click()
   await expect(page.getByRole('alert')).toContainText('内容详情暂时不可用')
   fail = false
   await page.getByRole('button', { name: '重新读取', exact: true }).click()
@@ -133,7 +135,7 @@ test('详情旧响应隔离、失败重试与320px布局', async ({ page }, info
     const response = await route.fetch(); started(); await released
     await route.fulfill({ response }).catch(() => {})
   })
-  await page.locator('.graph-node-button').filter({ hasText: record.url }).click(); await pending
+  await resource.click(); await pending
   if (await page.locator('.graph-drawer').isVisible()) await page.keyboard.press('Escape')
   await page.locator('.graph-node-button').filter({ hasText: '视频内容整理' }).first().click()
   await expect(page.locator('.graph-inspector')).toContainText('收藏摘要')
@@ -142,7 +144,7 @@ test('详情旧响应隔离、失败重试与320px布局', async ({ page }, info
   await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   await page.unroute('**/api/graph/nodes/resource/*')
   await page.setViewportSize({ width: 320, height: 844 })
-  await page.locator('.graph-node-button').filter({ hasText: record.url }).click()
+  await resource.click()
   await expect(page.locator('.graph-drawer')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
   await page.screenshot({ path: `../data/graph-ui/after-320-${info.project.name}.png`, fullPage: true })
@@ -168,7 +170,7 @@ test('F5与页面返回恢复节点位置、拖动结果及视角', async ({ pag
   await page.getByRole('button', { name: '图形', exact: true }).click()
   await expect.poll(() => snapshot(page)).toEqual(before)
   // 通过真实导航覆盖图谱组件的卸载和重新挂载。
-  for (const name of ['我的收藏', '知识图谱']) {
+  for (const name of ['内容', '知识图谱']) {
     const menu = page.getByRole('button', { name: '打开导航', exact: true })
     if (await menu.isVisible()) await menu.click()
     await page.getByRole('link', { name, exact: true }).click()
@@ -234,10 +236,43 @@ test('从图谱编辑收藏，清理分享文字后保留链接并更新当前�
   await dialog.getByRole('button', { name: '清理分享文字' }).click()
   await expect(dialog.getByLabel('标题', { exact: true })).toHaveValue('从零开始搭建量化策略')
   await expect(dialog.getByLabel('原文', { exact: true })).toHaveValue(url)
-  await dialog.getByRole('button', { name: '保存并整理新版本' }).click()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(dialog).not.toBeVisible()
   await expect(page.locator('.graph-node-button').filter({ hasText: '从零开始搭建量化策略' })).toBeVisible()
   const updated = await (await request.get('/api/records/' + record.id)).json()
   expect(updated.version).toBe(2)
+  expect(updated.content_version).toBe(1)
+  expect(updated.knowledge_update_required).toBe(false)
   expect(updated.url).toBe(url)
+})
+
+
+test('收藏正文保存后等待手动更新，标题和私人备注独立保存', async ({ page, request }, info) => {
+  const title = '增量编辑-' + info.project.name
+  const created = await request.post('/api/records', {
+    data: { title, content: 'Rerank 为候选结果重新排序。' },
+  })
+  const record = await created.json()
+  const path = '/api/records/' + record.id
+  const detail = async () => (await request.get(path)).json()
+  await expect.poll(async () => (await detail()).status).toBe('completed')
+  await page.goto('/records/' + record.id)
+  const edit = async () => {
+    await page.getByRole('button', { name: '编辑记录', exact: true }).click()
+    return page.getByRole('dialog', { name: '编辑原始记录' })
+  }
+  let dialog = await edit()
+  await dialog.getByLabel('标题', { exact: true }).fill(title + '已改名')
+  await dialog.getByLabel('私人备注', { exact: true }).fill('仅我查看')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: title + '已改名' })).toBeVisible()
+  expect((await detail()).runs).toHaveLength(1)
+  dialog = await edit()
+  await dialog.getByLabel('原文', { exact: true }).fill('Rerank 依据相关性更新排序。')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByText('知识待更新 · 正文')).toBeVisible()
+  expect((await detail()).runs).toHaveLength(1)
+  await page.getByRole('button', { name: '更新相关知识', exact: true }).click()
+  await expect.poll(async () => (await detail()).status).toBe('completed')
+  expect((await detail()).runs).toHaveLength(2)
 })

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { useLiveValue, classes } from '../../reactSupport'
-import { api, date, post, stageLabels, type Run } from '../../api'
+import { api, date, post, requiresReanalysis, stageLabels, type Run } from '../../api'
 import { useAppState } from '../../state'
 import Icon from '../../components/Icon'
 import { StepPlayer } from '../../components/bencho/step-player/StepPlayer'
@@ -14,7 +14,7 @@ export default function TasksView() {
   const busy = useLiveValue('')
   const active = () =>
     runs.current.filter((r) =>
-      ['queued', 'running', 'waiting_schedule'].includes(r.status),
+      ['queued', 'running', 'waiting_schedule', 'stopping'].includes(r.status),
     ).length
   async function load() {
     try {
@@ -25,6 +25,7 @@ export default function TasksView() {
     }
   }
   async function action(run: Run, cancel: boolean) {
+    if (busy.current) return
     if (
       cancel &&
       !window.confirm('停止后续整理步骤？当前正在执行的步骤可能仍需完成。')
@@ -32,14 +33,17 @@ export default function TasksView() {
       return
     busy.current = run.id
     try {
-      await post(
+      const result = await post<Run>(
         cancel
           ? '/runs/' + run.id + '/cancel'
-          : '/records/' + run.record_id + '/retry',
+          : '/runs/' + run.id + '/retry',
+        cancel ? undefined : { updated_at: run.updated_at },
       )
       invalidate()
       await load()
-      notify(cancel ? '已请求停止后续步骤。' : '已提交重试。')
+      notify(cancel ? '已请求停止后续步骤。' :
+        ['queued', 'running', 'waiting_schedule'].includes(result.status) ? '已提交重试。' :
+          '已刷新任务状态。')
     } catch (e) {
       notify((e as Error).message, true)
     } finally {
@@ -95,35 +99,36 @@ export default function TasksView() {
         </div>
       ) : (
         <div className="paper task-table-wrapper">
-          <table className="task-table">
-            <thead>
-              <tr>
-                <th>整理内容</th>
-                <th>当前步骤</th>
-                <th>状态</th>
-                <th>操作</th>
+          <table className="task-table" role="table" aria-label="整理任务">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">整理内容</th>
+                <th scope="col" role="columnheader">当前步骤</th>
+                <th scope="col" role="columnheader">状态</th>
+                <th scope="col" role="columnheader">操作</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {(viewRuns ?? []).map((run) => (
-                <tr key={run.id}>
-                  <td>
+                <tr key={run.id} role="row">
+                  <td role="cell" className="task-content">
                     <Link
                       to={'/records/' + run.record_id}
                       className="task-title"
                     >
                       {run.record_title}
                     </Link>
-                    <small>
-                      {date(run.created_at)} · 原件 v{run.version} · 执行{' '}
+                    <small className="task-desktop-meta">
+                      {date(run.created_at)} · 原件 v{run.original_version ?? run.version} · 整理 v{run.version} · 执行{' '}
                       {run.attempts} 次
                     </small>
-                    {run.scheduled_for && run.status === 'waiting_schedule' ? (
+                    <small className="task-desktop-meta" title={run.id}>最后进展 {date(run.updated_at)} · {run.id.slice(0, 8)}</small>
+                    {run.scheduled_for && ['waiting_schedule', 'budget_exceeded'].includes(run.status) ? (
                       <p className="subtle">
                         预计 {date(run.scheduled_for)} 继续
                       </p>
                     ) : null}
-                    {run.error ? (
+                    {run.error && !['cancelled', 'stopping'].includes(run.status) ? (
                       <p
                         className={classes(
                           '',
@@ -136,26 +141,45 @@ export default function TasksView() {
                       </p>
                     ) : null}
                   </td>
-                  <td>
-                    {stageLabels[run.stage] || run.stage}
-                    <StepPlayer stage={run.stage} status={run.status} compact />
+                  <td role="cell" className="task-steps">
+                    <div className="task-desktop-steps">
+                      {stageLabels[run.stage] || run.stage}
+                      <StepPlayer stage={run.stage} status={run.status} compact />
+                    </div>
+                    <details className="task-mobile-steps">
+                      <summary>查看整理步骤和版本</summary>
+                      {stageLabels[run.stage] || run.stage}
+                      <StepPlayer stage={run.stage} status={run.status} compact />
+                      <small className="task-mobile-meta">
+                        {date(run.created_at)} · 原件 v{run.original_version ?? run.version} · 整理 v{run.version} · 执行 {run.attempts} 次
+                      </small>
+                      <small className="task-mobile-meta">最后进展 {date(run.updated_at)} · {run.id.slice(0, 8)}</small>
+                    </details>
                   </td>
-                  <td>
+                  <td role="cell" className="task-status">
                     <StatusBadge status={run.status} />
                   </td>
-                  <td>
-                    {['queued', 'running', 'waiting_schedule'].includes(
+                  <td role="cell" className="task-actions">
+                    {run.archived ? (
+                      <Link className="button small" to={'/records/' + run.record_id}>查看归档</Link>
+                    ) : run.superseded ? (
+                      <Link className="button small" to={'/records/' + run.record_id}>
+                        {run.current_version === run.version ? '查看当前任务' : `查看当前整理 v${run.current_version}`}
+                      </Link>
+                    ) : ['queued', 'running', 'waiting_schedule'].includes(
                       run.status,
                     ) ? (
                       <button
                         className="button small"
-                        disabled={viewBusy === run.id}
+                        disabled={!!viewBusy}
                         onClick={() => {
                           action(run, true)
                         }}
                       >
                         停止
                       </button>
+                    ) : requiresReanalysis(run) ? (
+                      <Link className="button small" to={'/records/' + run.record_id}>查看并重新分析</Link>
                     ) : [
                         'failed',
                         'waiting_configuration',
@@ -164,13 +188,15 @@ export default function TasksView() {
                       ].includes(run.status) ? (
                       <button
                         className="button small"
-                        disabled={viewBusy === run.id}
+                        disabled={!!viewBusy}
                         onClick={() => {
                           action(run, false)
                         }}
                       >
                         重试
                       </button>
+                    ) : run.status === 'stopping' ? (
+                      <span className="subtle">当前步骤结束后停止</span>
                     ) : (
                       <span className="subtle">已保留结果</span>
                     )}

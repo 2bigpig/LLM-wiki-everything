@@ -62,6 +62,13 @@ def prepare_preview(preview_id: str):
     generate(preview_id)
 
 
+@app.task(queue="pipeline")
+def repair_page(page_id: str):
+    from wiki_app.modules.library.trash import repair
+
+    repair(page_id)
+
+
 async def dispatch():
     settings = get_settings()
     last_review_check = float("-inf")
@@ -82,6 +89,18 @@ async def dispatch():
 
             # 待办只在允许时放回正常队列，等待时不占消费者或消耗重试。
             tick()
+            from wiki_app.models import WikiRepair
+            from wiki_app.modules.library.trash import pending_repairs, remove_files
+
+            with db.transaction() as session:
+                page_ids = pending_repairs(session, settings.dispatch_batch_size)
+                remove_files(session, settings.dispatch_batch_size)
+            for page_id in page_ids:
+                try:
+                    enqueue_once(repair_page, f"wiki-repair:{page_id}", model=WikiRepair,
+                                 identifier=page_id, status="queued", argument="page_id")
+                except procrastinate.exceptions.AlreadyEnqueued:
+                    pass
             from wiki_app.modules.library.previews import pending as pending_previews
 
             for preview_id in pending_previews():

@@ -4,7 +4,7 @@ test('页面导航保留全部入口，小屏到桌面均无整页横向溢出',
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
-  for (const label of ['记录内容', '知识 Wiki', '整理进度', '知识图谱', '发现与回顾', '设置与用量', '我的收藏']) {
+  for (const label of ['记录内容', '知识 Wiki', '整理进度', '知识图谱', '发现与回顾', '设置与用量', '内容']) {
     const menu = page.getByRole('button', { name: '打开导航', exact: true })
     if (await menu.isVisible()) await menu.click()
     await page.getByRole('link', { name: label, exact: true }).click()

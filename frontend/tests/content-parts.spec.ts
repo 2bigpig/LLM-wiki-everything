@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('混合页面逐部分显示、单独重试与历史引用保留', async ({ page, request }, info) => {
+test('混合页面逐部分显示、单独重试与已有证据复用', async ({ page, request }, info) => {
   const response = await request.post('/api/captures', { multipart: {
     text: 'https://example.com/mixed-parts-fixture-' + info.project.name,
     title: '复合读取验收 ' + info.project.name,
@@ -17,12 +17,12 @@ test('混合页面逐部分显示、单独重试与历史引用保留', async ({
   await expect(page.locator('.content-parts').getByText('等待浏览器处理', { exact: true })).toHaveCount(0, { timeout: 15000 })
   await expect(page.locator('.content-parts').getByText('转写完成', { exact: true })).toHaveCount(1)
   const after = await (await request.get('/api/records/' + saved.id)).json()
-  expect(after.version).toBe(2)
+  expect(after.content_version).toBe(2)
   expect(after.coverage.status).toBe('complete')
   expect(after.sources.some((s: { method: string }) => s.method === 'asr')).toBeTruthy()
   for (const source of before.sources) {
     const historical = await (await request.get('/api/sources/' + source.id)).json()
-    expect(historical.stale).toBeTruthy()
+    expect(historical.stale).toBe(false)
   }
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 844 })
   if ((await page.locator('.source-inputs').getAttribute('open')) === null) await page.locator('.source-inputs > summary').click()

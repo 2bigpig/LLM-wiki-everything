@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, locationLabel, type SearchHit } from '../../api'
 import Icon from '../../components/Icon'
 type SearchResult = {
@@ -12,44 +12,47 @@ const empty: SearchResult = { items: [], semantic: false }
 export default function SearchView() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const submitted = params.get('q') ?? ''
   const [viewQuery, setQuery] = useState(submitted)
-  const [result, setResult] = useState<SearchResult>(empty)
-  const [viewLoading, setLoading] = useState(false)
-  const [viewError, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [response, setResponse] = useState<{ query: string; result?: SearchResult; error?: string } | null>(null)
+
+  useEffect(() => {
+    setQuery(submitted)
+  }, [submitted, location.key])
 
   useEffect(() => {
     const controller = new AbortController()
-    setQuery(submitted)
-    setError('')
-    setLoading(Boolean(submitted.trim()))
-    setResult(empty)
+    setResponse(null)
     if (submitted.trim()) {
       void api<SearchResult>('/search?q=' + encodeURIComponent(submitted), {
         signal: controller.signal,
       })
         .then((data) => {
-          if (!controller.signal.aborted) setResult(data)
+          if (!controller.signal.aborted) setResponse({ query: submitted, result: data })
         })
         .catch((error) => {
-          if (!controller.signal.aborted) setError((error as Error).message)
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false)
+          if (!controller.signal.aborted) setResponse({ query: submitted, error: (error as Error).message })
         })
     }
     return () => controller.abort()
-  }, [submitted])
+  }, [submitted, attempt])
 
   function submit() {
-    if (viewQuery.trim())
-      void navigate('/search?' + new URLSearchParams({ q: viewQuery.trim() }))
+    const keyword = viewQuery.trim()
+    if (!keyword) return
+    if (keyword === submitted) setAttempt((value) => value + 1)
+    else void navigate('/search?' + new URLSearchParams({ q: keyword }))
   }
+  const current = response?.query === submitted ? response : null
+  const viewLoading = Boolean(submitted.trim()) && current === null
+  const viewError = current?.error
   const {
     warnings: viewWarnings,
     semantic: viewSemantic,
     items: viewResults,
-  } = result
+  } = current?.result ?? empty
   return (
     <>
       <div className="page-heading">
@@ -84,13 +87,14 @@ export default function SearchView() {
           {warning}
         </p>
       ))}
-      <p className="list-caption">
+      {!viewLoading && !viewError && <p className="list-caption">
         {viewSemantic ? '关键词 + 语义检索' : '关键词检索'}
         <span className="subtle">{viewResults.length} 个证据片段</span>
-      </p>
+      </p>}
       {viewError ? (
         <div className="error-panel">
-          <p>{viewError}</p>
+          <p role="alert">{viewError}</p>
+          <button type="button" className="button" onClick={submit}>重试搜索</button>
         </div>
       ) : viewLoading ? (
         <div className="empty-state">

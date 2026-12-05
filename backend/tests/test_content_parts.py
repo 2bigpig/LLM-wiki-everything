@@ -101,15 +101,34 @@ def test_downloaded_audio_retry_reuses_file_and_successful_parts(client, monkeyp
     retry = client.post(f"/api/records/{identifier}/inputs/{item['id']}/parts/{failed['id']}/retry")
     assert retry.status_code == 200, retry.text
     second = run(client, identifier)
-    assert second['version'] == 2 and second['coverage']['status'] == 'complete'
+    assert second['content_version'] == 2 and second['coverage']['status'] == 'complete'
     assert counts == {'download': 1, 'ocr': 1, 'asr': 2}
     assert any(s['method'] == 'asr' and s['locator']['start'] == 0.1 for s in second['sources'])
-    assert all(client.get('/api/sources/' + sid).json()['stale'] for sid in source_ids)
+    assert all(not client.get('/api/sources/' + sid).json()['stale'] for sid in source_ids)
     assert client.post(f"/api/records/{identifier}/inputs/{item['id']}/parts/{failed['id']}/retry").status_code == 409
     with db.SessionLocal() as session:
         assert session.scalar(select(func.count()).select_from(Record)) == 1
         assert session.scalar(select(func.count()).select_from(Attachment).where(Attachment.derived.is_(True))) == 1
     assert client.post('/api/captures', data={'text': 'https://example.com/mixed'}, headers={'Idempotency-Key': 'mixed-one'}).json()['id'] == identifier
+
+    from wiki_app.modules.library import previews
+
+    previews.generate(previews.pending()[0])
+    url = f"/api/records/{identifier}"
+    before = client.get(url).json()
+    old_thumbnail = before["preview"]["thumbnail_url"]
+    changed = client.put(url, json={
+        "version": before["version"], "title": before["title"], "notes": "", "purpose": "auto",
+        "content": "新增笔记。\nhttps://example.com/mixed",
+    }).json()
+    pending = client.get(url).json()
+    assert pending["preview"]["thumbnail_url"] != old_thumbnail
+    assert client.get(pending["preview"]["thumbnail_url"]).content == client.get(old_thumbnail).content
+    assert client.post(url + "/update-knowledge", json={"content_version": changed["content_version"]}).status_code == 200
+    third = run(client, identifier)
+    assert third["status"] == "completed"
+    assert counts == {"download": 1, "ocr": 1, "asr": 2}
+    assert {s["id"] for s in second["sources"]} < {s["id"] for s in third["sources"] if not s["stale"]}
 
 
 def test_docx_embedded_images_once_and_retry_keeps_text(client, monkeypatch):
@@ -418,7 +437,7 @@ def test_metadata_only_retry_discovers_new_content(client, monkeypatch):
     assert part['status'] == 'unavailable'
     assert client.post(f"/api/records/{identifier}/inputs/{item['id']}/parts/{part['id']}/retry").status_code == 200
     second = run(client, identifier)
-    assert second['version'] == 2 and second['coverage']['status'] == 'complete'
+    assert second['content_version'] == 2 and second['coverage']['status'] == 'complete'
     assert len(calls) == 2 and len(second['sources']) == 1
 
 
@@ -433,12 +452,20 @@ def test_compound_capture_consumed_by_real_postgres_queue(client, monkeypatch):
     """用真正Procrastinate和Postgres检查点跑复合记录，不触碰正式任务队列。"""
     if db.engine.dialect.name != 'postgresql':
         pytest.skip('需要TEST_DATABASE_URL的隔离PostgreSQL')
+    from concurrent.futures import ThreadPoolExecutor
+
     import procrastinate
 
     from wiki_app import worker
-    from wiki_app.models import ProcessingRun
+    from wiki_app.models import ProcessingRun, WikiPage
 
-    monkeypatch.setattr(web, 'fetch_html', lambda url: ('<article>Rerank 正文。<img src="/diagram.png"></article>', url))
+    fetches = []
+
+    def fetch(url):
+        fetches.append(url)
+        return '<article>Rerank 正文。<img src="/diagram.png"></article>', url
+
+    monkeypatch.setattr(web, 'fetch_html', fetch)
     monkeypatch.setattr(web, 'fetch_bytes', lambda *a, **kw: (png(), a[0], 'utf-8'))
     monkeypatch.setattr(extraction, 'inference', lambda *a: {'segments': [{'text': 'Rerank 图文图片'}]})
     monkeypatch.setattr(graph.llm, 'complete', fake_complete)
@@ -452,16 +479,49 @@ def test_compound_capture_consumed_by_real_postgres_queue(client, monkeypatch):
     def process(run_id):
         worker.process_run.func(run_id=run_id)
 
-    async def consume():
+    async def consume(identifier, setup=False):
         async with queue.open_async():
-            await queue.schema_manager.apply_schema_async()
-            await process.configure(lock=run_id, queueing_lock=run_id).defer_async(run_id=run_id)
+            if setup:
+                await queue.schema_manager.apply_schema_async()
+            await process.configure(lock=identifier, queueing_lock=identifier).defer_async(run_id=identifier)
             await queue.run_worker_async(queues=['verify-content'], wait=False, concurrency=1,
                 install_signal_handlers=False, listen_notify=False)
 
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop if sys.platform == 'win32' else None) as runner:
-        runner.run(consume())
+        runner.run(consume(run_id, setup=True))
     with db.SessionLocal() as session:
         assert session.get(ProcessingRun, run_id).status == 'completed'
         assert session.scalar(select(func.count()).select_from(CapturePart)) == 2
         assert session.scalar(select(func.count()).select_from(Source)) == 2
+
+    url = f"/api/records/{identifier}"
+    initial = client.get(url).json()
+    active_ids = {source["id"] for source in initial["sources"]}
+    with db.SessionLocal() as session:
+        wiki_id = session.scalar(select(WikiPage.id))
+    changed = client.put(url, json={
+        "version": initial["version"], "title": "修改正文并复用网页资料",
+        "content": "Rerank 用户补充说明。\nhttps://example.com/queue-mixed?utm_source=test",
+        "purpose": "auto", "notes": "",
+    }).json()
+    assert changed["knowledge_changes"] == ["body"] and changed["knowledge_update_required"]
+    pending = client.get(url).json()
+    assert len(pending["runs"]) == 1
+    assert {source["id"] for source in pending["sources"] if not source["stale"]} == active_ids
+    assert client.get(f"/api/wiki/{wiki_id}").json()["knowledge_status"] == "current"
+    assert len(fetches) == 1
+
+    def confirm(_):
+        return client.post(url + "/update-knowledge", json={"content_version": changed["content_version"]}).json()["id"]
+
+    with ThreadPoolExecutor(max_workers=2) as competing_requests:
+        updated_id, duplicate_id = competing_requests.map(confirm, range(2))
+    assert updated_id == duplicate_id
+    # 以新的事件循环和新的 PostgresSaver 消费已持久化的更新。
+    with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop if sys.platform == "win32" else None) as runner:
+        runner.run(consume(updated_id))
+    updated = client.get(url).json()
+    assert updated["status"] == "completed" and len(updated["runs"]) == 2
+    assert len(updated["sources"]) == 3
+    assert active_ids <= {source["id"] for source in updated["sources"] if not source["stale"]}
+    assert len(fetches) == 1

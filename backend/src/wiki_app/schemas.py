@@ -26,7 +26,9 @@ class RecordEdit(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     content: str = Field(max_length=200_000)
     notes: str = Field(max_length=20_000)
+    private_notes: str | None = Field(default=None, max_length=20_000)
     purpose: Purpose
+    update_knowledge: bool = False
 
     @field_validator("title")
     @classmethod
@@ -34,6 +36,15 @@ class RecordEdit(BaseModel):
         if not value.strip():
             raise ValueError("标题不能为空")
         return value.strip()
+
+
+class KnowledgeUpdate(BaseModel):
+    content_version: int = Field(ge=1)
+    original_version: int | None = Field(default=None, ge=1)
+
+
+class RunRetry(BaseModel):
+    updated_at: str = Field(max_length=40)
 
 
 class WikiEdit(BaseModel):

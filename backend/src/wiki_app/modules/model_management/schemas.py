@@ -7,7 +7,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from wiki_app.config import get_settings
+from wiki_app.config import MAX_LLM_OUTPUT_TOKENS, get_settings
+
+from .capabilities import TokenLimits
 
 Protocol = Literal["openai", "azure", "anthropic", "google", "deepseek", "bge"]
 STAGES = ("default", "analyze", "relate", "wiki", "revisit")
@@ -49,10 +51,17 @@ class ModelInput(Input):
     timeout_seconds: float = Field(default_factory=lambda: get_settings().llm_timeout_seconds,
                                    gt=0, le=7200, allow_inf_nan=False)
     max_output_tokens: int = Field(default_factory=lambda: get_settings().llm_max_output_tokens,
-                                    ge=16, le=200000)
+                                    ge=16, le=MAX_LLM_OUTPUT_TOKENS)
+    limit_overrides: TokenLimits | None = None
+    output_parameter: Literal["max_tokens", "max_completion_tokens"] | None = None
     temperature: float | None = Field(default=None, ge=0, le=2, allow_inf_nan=False)
     thinking: Literal["default", "enabled", "disabled"] = "default"
     api_version: str = Field(default="2024-10-21", max_length=50)
+
+
+class CapabilityQuery(Input):
+    model: str = Field(min_length=1, max_length=200)
+    refresh: bool = False
 
 
 class BindingsInput(Input):

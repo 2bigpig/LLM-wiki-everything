@@ -3,10 +3,11 @@
 from collections import defaultdict
 from uuid import NAMESPACE_URL, uuid5
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from wiki_app.errors import AppError
 from wiki_app.models import CaptureInput, RecordTopic, Source, Topic
+from wiki_app.modules.capture.evidence import input_in_version, source_in_version
 from wiki_app.modules.capture.service import insert_once
 from wiki_app.modules.knowledge.service import title_key
 
@@ -18,9 +19,15 @@ def validate_topic_evidence(draft, provided: set[str]):
             raise AppError("主题引用了未提供的来源，结果未保存。", "invalid_evidence", 502)
 
 
-def sync_topics(session, analysis):
+def sync_topics(session, analysis, *, legacy=False):
     """旧分析没有来源映射时只建记录主题；同版本更新保留人工反馈。"""
     evidence = {title_key(item["topic"]): item["source_ids"] for item in analysis.topic_evidence}
+    # 重整可能沿用同一个内容版本。历史反馈保留，当前图谱只展示本次支持的主题。
+    session.execute(update(RecordTopic).where(
+        RecordTopic.record_id == analysis.record_id, RecordTopic.version == analysis.version,
+    ).values(active=False))
+    owner = Source.input_id if legacy else input_in_version(analysis.version)
+    version_filter = Source.version == analysis.version if legacy else source_in_version(analysis.version)
     for name in analysis.topics:
         key = title_key(name)
         identifier = str(uuid5(NAMESPACE_URL, "wiki-topic:" + key))
@@ -28,19 +35,19 @@ def sync_topics(session, analysis):
         topic = session.scalar(select(Topic).where(Topic.name_key == key))
         source_ids = evidence.get(key, [])
         grouped = defaultdict(list)
-        for source in session.scalars(select(Source).where(
+        for source_id, input_id in session.execute(select(Source.id, owner).where(
             Source.id.in_(source_ids), Source.record_id == analysis.record_id,
-            Source.version == analysis.version
+            version_filter,
         )):
-            if source.input_id:
-                grouped[source.input_id].append(source.id)
+            if input_id:
+                grouped[input_id].append(source_id)
         scopes = {"record": source_ids, **grouped}
         for scope, ids in scopes.items():
             row = session.scalar(select(RecordTopic).where(
                 RecordTopic.record_id == analysis.record_id, RecordTopic.version == analysis.version,
                 RecordTopic.topic_id == topic.id, RecordTopic.scope == scope))
             if row:
-                row.source_ids = ids
+                row.source_ids, row.active = ids, True
             else:
                 prior = select(RecordTopic).where(RecordTopic.record_id == analysis.record_id,
                     RecordTopic.topic_id == topic.id, RecordTopic.feedback != "suggested")

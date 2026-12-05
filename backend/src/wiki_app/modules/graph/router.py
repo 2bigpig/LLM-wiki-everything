@@ -42,8 +42,9 @@ def topic_feedback(link_id: str, data: InsightFeedback):
         link = session.get(RecordTopic, link_id)
         if not link:
             raise AppError("主题关系不存在。", "not_found", 404)
-        record = session.get(Record, link.record_id)
-        if record.version != link.version or record.archived:
+        record = session.get(Record, link.record_id, with_for_update=True)
+        session.refresh(link)
+        if record.version != link.version or record.archived or record.deleted_at or not link.active:
             raise AppError("关系来源已经更新，请刷新后核对。", "version_conflict", 409)
         if link.source_ids and not valid_evidence(session, [{"source_id": sid} for sid in link.source_ids]):
             raise AppError("关系证据已经失效。", "version_conflict", 409)

@@ -131,15 +131,24 @@ export default function SettingsView() {
                     : call.operation === 'test' ? '模型测试'
                     : call.operation === 'embedding' ? '向量调用'
                     : stageLabels[stage] ?? call.stage
+                  const state = ({
+                    succeeded: '返回成功', reserved: '处理中', unknown: '结果待核对', truncated: '输出截断',
+                  } as Record<string, string>)[call.status] ?? '调用异常'
                   return (
                     <div key={call.id}>
                       <span>
                         <strong>{call.model}</strong>
                         <small>{label} · {date(call.created_at)}</small>
+                        <small title={call.id}>调用 {call.id.slice(0, 8)}
+                          {call.run_id && ' · 任务 ' + call.run_id.slice(0, 8)}
+                          {call.receipt?.provider_id && ' · 厂商 ' + call.receipt.provider_id}
+                        </small>
+                        {call.receipt?.reason && <small>{call.receipt.reason}</small>}
                       </span>
                       <span>
-                        {local ? '不计 Token 额度' : call.charged_tokens.toLocaleString() + ' Tokens'}
-                        <small>{call.status === 'succeeded' ? '返回成功' : call.status === 'reserved' ? '处理中' : '调用异常'}
+                        {local ? '不计 Token 额度' : (call.input_tokens == null || call.output_tokens == null ? '预留 ' : '实耗 ') +
+                          call.charged_tokens.toLocaleString() + ' Tokens'}
+                        <small>{state}
                           {call.duration_seconds != null && ' · ' + call.duration_seconds.toFixed(2) + ' 秒'}
                         </small>
                       </span>

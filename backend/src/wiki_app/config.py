@@ -22,6 +22,7 @@ from pydantic import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
+MAX_LLM_OUTPUT_TOKENS = 1_000_000
 Positive = Annotated[int, Field(gt=0)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Port = Annotated[int, Field(ge=1, le=65535)]
@@ -134,7 +135,7 @@ class Containers(Section):
 class LLM(Section):
     llm_base_url: str
     llm_model: str
-    llm_max_output_tokens: Annotated[int, Field(ge=256, le=16000)]
+    llm_max_output_tokens: Annotated[int, Field(ge=256, le=MAX_LLM_OUTPUT_TOKENS)]
     daily_token_limit: Positive
     usage_timezone: str
     llm_timeout_seconds: Seconds

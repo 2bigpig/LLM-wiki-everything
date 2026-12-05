@@ -13,6 +13,7 @@ from wiki_app.integrations import web
 from wiki_app.models import (
     CaptureInput,
     CaptureInsight,
+    ProcessingRun,
     Record,
     Relation,
     Resource,
@@ -62,11 +63,21 @@ def test_cross_year_capture_and_network_retry_are_different(client):
     assert first["id"] != second["id"]
     assert second["history_matches"][0]["record_id"] == first["id"]
     key = {"Idempotency-Key": "capture-retry"}
+    assert client.get("/api/captures/receipt").status_code == 400
+    assert client.get("/api/captures/receipt", headers=key).json() == {"id": None}
+    rejected = client.post("/api/captures", files={"files": ("empty.txt", b"", "text/plain")}, headers=key)
+    assert rejected.status_code == 400 and "empty.txt" in rejected.json()["detail"]
+    assert client.get("/api/captures/receipt", headers=key).json() == {"id": None}
     a = client.post("/api/captures", data={"text": "https://youtu.be/abc"}, headers=key)
     b = client.post("/api/captures", data={"text": "https://youtu.be/abc"}, headers=key)
     assert a.json()["id"] == b.json()["id"]
+    receipt = client.get("/api/captures/receipt", headers=key)
+    assert receipt.json() == {"id": a.json()["id"]}
+    assert receipt.headers["Cache-Control"] == "no-store"
     with db.SessionLocal() as session:
         assert session.scalar(select(func.count()).select_from(Resource).where(Resource.kind == "url")) == 1
+        assert session.scalar(select(func.count()).select_from(ProcessingRun).where(
+            ProcessingRun.record_id == a.json()["id"])) == 1
 
 
 def test_mixed_upload_exclusion_and_raw_input(client, monkeypatch):
@@ -109,10 +120,10 @@ def test_partial_failure_retry_preserves_old_ids_and_successful_sources(client, 
     response = client.post(f"/api/records/{record['id']}/inputs/{failed['id']}/retry")
     assert response.status_code == 200
     detail = execute(client, record["id"])
-    assert detail["version"] == 2 and detail["status"] == "completed"
+    assert detail["content_version"] == 2 and detail["status"] == "completed"
     assert calls.count("https://example.com/good") == 1
     assert calls.count("https://example.com/bad") == 2
-    assert all(client.get("/api/sources/" + sid).json()["stale"] for sid in old_ids)
+    assert all(not client.get("/api/sources/" + sid).json()["stale"] for sid in old_ids)
     assert client.get("/api/records").json()["total"] == 1
 
 

@@ -64,3 +64,24 @@ test('历史调用独立展开，本地 BGE-M3 显示运行结果与耗时', asy
   await expect(row).toContainText('0.13 秒')
   await expect(page.getByRole('heading', { name: '模型连接', exact: true })).toHaveCount(0)
 })
+
+test('模型设置展示共享上下文与独立输出上限', async ({ page, request }) => {
+  const connection = await request.post('/api/model-settings/connections', { data: {
+    name: 'DeepSeek 规格验收', provider: 'deepseek', protocol: 'deepseek', base_url: 'https://api.deepseek.com',
+  } })
+  expect(connection.ok()).toBeTruthy()
+  const config = await connection.json()
+  await page.goto('/settings')
+  await page.getByRole('button', { name: '管理模型', exact: true }).click()
+  await page.getByRole('button', { name: '添加模型', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '模型配置', exact: true })
+  await dialog.getByRole('combobox', { name: '模型连接', exact: true }).selectOption(config.id)
+  await dialog.getByLabel('模型 ID', { exact: true }).fill('deepseek-flash')
+  const limits = dialog.getByRole('region', { name: '模型能力' })
+  await expect(limits).toContainText('393,216')
+  await expect(limits).toContainText('1,048,576')
+  await expect(limits).toContainText('最大输入')
+  await expect(limits).toContainText('未确认')
+  await limits.getByRole('button', { name: '使用模型输出上限' }).click()
+  await expect(dialog.getByLabel('最大输出 Tokens', { exact: true })).toHaveValue('393216')
+})

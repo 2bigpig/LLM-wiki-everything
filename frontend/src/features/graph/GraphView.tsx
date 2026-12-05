@@ -793,6 +793,7 @@ export default function GraphView() {
                   <button
                     key={node.id}
                     className="graph-node-button"
+                    data-node-id={node.id}
                     aria-pressed={viewSelected?.id === node.id}
                     onClick={() => {
                       pickNode(node)

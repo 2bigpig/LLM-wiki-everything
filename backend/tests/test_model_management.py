@@ -79,6 +79,26 @@ def test_credentials_redacted_revision_snapshot_and_rotation(management):
         service.resolve_run(session, run_id, "analyze")
 
 
+def test_output_token_limit_matches_configured_endpoint(management):
+    client = management
+    settings = client.get("/api/model-settings").json()
+    assert settings["defaults"]["max_output_tokens_limit"] == 1_000_000
+    _, model, data = add_model(client)
+    endpoint = "/api/model-settings/models/" + model["id"]
+    assert client.patch(endpoint, json={**data, "max_output_tokens": 1_000_000}).is_success
+    assert client.patch(endpoint, json={**data, "max_output_tokens": 1_000_001}).status_code == 422
+
+    connection = client.post("/api/model-settings/connections", json={
+        "name": "DeepSeek", "provider": "deepseek", "protocol": "deepseek",
+        "base_url": "https://api.deepseek.com",
+    })
+    assert connection.is_success
+    data.update(connection_id=connection.json()["id"], model="deepseek-flash")
+    failure = client.patch(endpoint, json={**data, "max_output_tokens": 1_000_000})
+    assert failure.status_code == 400 and failure.json()["code"] == "output_token_limit"
+    assert client.patch(endpoint, json={**data, "max_output_tokens": 393_216}).is_success
+
+
 def test_validation_never_echoes_input_secret(management):
     response = management.post("/api/model-settings/connections", json={"api_key": "private-bad-form"})
     assert response.status_code == 422 and "private-bad-form" not in response.text
@@ -156,6 +176,20 @@ def test_real_langchain_protocols_json_and_usage(protocol):
         assert ProbeDraft.model_validate_json(result["text"]).ok
         assert result["usage"]["total_tokens"] == 12
         assert len(requests) == 1
+
+
+@pytest.mark.parametrize(("protocol", "parameter"), [
+    ("openai", "max_tokens"), ("azure", "max_completion_tokens"), ("deepseek", "max_tokens"),
+])
+def test_output_parameter_reaches_cloud_protocol_unchanged(protocol, parameter):
+    with fixture_server() as (url, requests):
+        config = {**ModelInput(connection_id="x", name="test", model="test-model").model_dump(),
+                  "protocol": protocol, "base_url": url, "output_parameter": parameter}
+        runtime.chat(config, "test-key", [{"role": "user", "content": "测试"}])
+        data = requests[0][1]
+        assert {key: data[key] for key in ("max_tokens", "max_completion_tokens") if key in data} == {
+            parameter: config["max_output_tokens"],
+        }
 
 
 @pytest.mark.parametrize("protocol", ["openai", "deepseek", "azure", "anthropic", "google"])
@@ -240,6 +274,30 @@ def test_invalid_json_preserves_usage_and_cannot_cache(management, monkeypatch):
     with db.SessionLocal() as session:
         call = session.scalar(select(ModelCall).where(ModelCall.run_id == run))
         assert call.status == "invalid_output" and call.charged_tokens == 12
+
+
+def test_confirmed_json_correction_is_cached_and_unknown_receipt_is_never_resent(management, monkeypatch):
+    client = management
+    _, model, _ = add_model(client)
+    client.put("/api/model-settings/bindings", json={"bindings": {"default": model["id"]}})
+    record = client.post("/api/records", json={"content": "JSON 恢复测试"}).json()
+    run = client.get("/api/records/" + record["id"]).json()["runs"][0]["id"]
+    usage = {"input_tokens": 20, "output_tokens": 10}
+    replies = iter([{"text": '{"no": true}', "usage": usage},
+                    {"text": "```json\n{\"ok\":true}\n```", "usage": usage}])
+    monkeypatch.setattr(runtime, "chat", lambda *_: next(replies))
+    for _ in range(2):
+        assert llm.complete(run, "analyze:0", "probe", {}, ProbeDraft).ok
+    with db.SessionLocal() as session:
+        rows = list(session.scalars(select(ModelCall).where(ModelCall.run_id == run)))
+        assert {row.status for row in rows} == {"invalid_output", "succeeded"}
+        assert sum(row.charged_tokens for row in rows) == 60
+    monkeypatch.setattr(runtime, "chat", lambda *_: (_ for _ in ()).throw(TimeoutError()))
+    with pytest.raises(AppError, match="结果未确认"):
+        llm.complete(run, "wiki", "旧指令", {}, ProbeDraft)
+    monkeypatch.setattr(runtime, "chat", lambda *_: pytest.fail("未知回执不能因提示词升级而重发"))
+    with pytest.raises(AppError, match="结果未确认"):
+        llm.complete(run, "wiki", "新指令", {}, ProbeDraft)
 
 
 def test_prepare_import_idempotent_and_preserves_master_key(environment, configure, monkeypatch):

@@ -1,18 +1,25 @@
 import { useEffect, useRef } from 'react'
-import { Link } from 'react-router'
-import { useLiveValue, useUpdateEffect, classes } from '../../reactSupport'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
+import { useLiveValue, classes } from '../../reactSupport'
 import {
   api,
   date,
   kindLabels,
+  statusLabels,
   type RecordItem,
   type Reviews,
   type WikiPage,
 } from '../../api'
-import { useAppState } from '../../state'
+import { readTabDraft, useAppState, writeTabDraft } from '../../state'
 import { Picker } from '../../components/bencho/picker/Picker'
 import Icon from '../../components/Icon'
 import StatusBadge from '../../components/StatusBadge'
+const collectionStatuses = [
+  'completed', 'queued', 'waiting_schedule', 'running', 'failed', 'pending_update',
+  'waiting_configuration', 'budget_exceeded', 'stopping', 'cancelled',
+]
+const listPositionKey = 'everything:collection-position'
+
 export default function LibraryView() {
   const { refreshVersion } = useAppState()
 
@@ -20,54 +27,70 @@ export default function LibraryView() {
   const pages = useLiveValue<WikiPage[]>([])
   const total = useLiveValue(0)
   const wikiCount = useLiveValue(0)
-  const kind = useLiveValue('')
-  const status = useLiveValue('')
-  const archived = useLiveValue(false)
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const [query, setQuery] = useSearchParams()
+  const kindParam = query.get('kind') ?? ''
+  const statusParam = query.get('status') ?? ''
+  const viewKind = Object.hasOwn(kindLabels, kindParam) ? kindParam : ''
+  const viewStatus = collectionStatuses.includes(statusParam) ? statusParam : ''
+  const viewArchived = query.get('archived') === 'true'
+  const page = Number(query.get('page') ?? 1)
+  const limit = 20
+  const viewOffset = Number.isSafeInteger(page) && page > 1 && page < 1000000 ? (page - 1) * limit : 0
+  const request = useRef<AbortController>(null)
+  const restoredKey = useRef('')
   const loading = useLiveValue(true)
   const error = useLiveValue('')
-  const offset = useLiveValue(0)
-  const limit = 20
   const reviewCount = useLiveValue(0)
   const failedImages = useLiveValue<Record<string, string>>({})
   const completed = () =>
     records.current.filter((r) => r.status === 'completed').length
+  function changeFilter(key: string, value: string) {
+    const next = new URLSearchParams(query)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    if (key !== 'page') next.delete('page')
+    if (next.toString() !== query.toString()) setQuery(next)
+  }
+
   async function load(initial = false) {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    const options = { signal: controller.signal }
     if (initial) loading.current = true
     try {
       const params = new URLSearchParams({
-        kind: kind.current,
-        status: status.current,
-        archived: String(archived.current),
+        kind: viewKind,
+        status: viewStatus,
+        archived: String(viewArchived),
         limit: String(limit),
-        offset: String(offset.current),
+        offset: String(viewOffset),
       })
       const [data, wiki, reviews] = await Promise.all([
-        api<{ items: RecordItem[]; total: number }>('/records?' + params),
-        api<{ items: WikiPage[] }>('/wiki'),
-        api<Reviews>('/reviews').catch(() => null),
+        api<{ items: RecordItem[]; total: number }>('/records?' + params, options),
+        api<{ items: WikiPage[] }>('/wiki', options).catch(() => null),
+        api<Reviews>('/reviews', options).catch(() => null),
       ])
+      if (controller.signal.aborted) return
       reviewCount.current = reviews?.items.length || 0
       records.current = data.items
       total.current = data.total
-      wikiCount.current = wiki.items.length
-      pages.current = wiki.items.slice(0, 4)
+      if (wiki) {
+        wikiCount.current = wiki.items.length
+        pages.current = wiki.items.slice(0, 4)
+      }
       error.current = ''
     } catch (e) {
-      error.current = (e as Error).message
+      if (!controller.signal.aborted) error.current = (e as Error).message
     } finally {
-      loading.current = false
+      if (request.current === controller) {
+        request.current = null
+        if (!controller.signal.aborted) loading.current = false
+      }
     }
   }
-  const timer = useRef<ReturnType<typeof setInterval>>(undefined)
-  useUpdateEffect(() => {
-    void (() => {
-      offset.current = 0
-      void load(true)
-    })()
-  }, [kind.current, status.current, archived.current])
-  useUpdateEffect(() => {
-    void (() => load())()
-  }, [offset.current, refreshVersion])
   function hostname(url: string | null) {
     try {
       return url ? new URL(url).hostname.replace(/^www\./, '') : '自己的记录'
@@ -76,26 +99,42 @@ export default function LibraryView() {
     }
   }
   useEffect(() => {
-    void (() => {
-      void load()
-      timer.current = setInterval(() => {
-        if (!document.hidden) void load()
-      }, 5000)
-    })()
+    void load(true)
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !request.current) void load()
+    }, 5000)
     return () => {
-      ;(() => clearInterval(timer.current))()
+      request.current?.abort()
+      window.clearInterval(timer)
     }
-  }, [])
+  }, [viewKind, viewStatus, viewArchived, viewOffset, refreshVersion])
+
+  const hasLoaded = !loading.current
+  useEffect(() => {
+    if (!hasLoaded || loading.current || restoredKey.current === location.key) return
+    restoredKey.current = location.key
+    // 用户已经点了筛选器时，不要让迟到的列表响应抢走焦点。
+    if (document.activeElement && document.activeElement !== document.body) return
+    // 返回时等列表完成渲染再恢复焦点，归档后卡片不存在时回到标题。
+    const saved = readTabDraft<{ search: string; id: string; top: number }>(listPositionKey)
+    const restore = location.state?.restoreCollection || navigationType === 'POP'
+    if (restore && saved?.search === location.search) {
+      const card = document.getElementById('collection-record-' + saved.id)
+      if (card) {
+        card.focus({ preventScroll: true })
+        window.scrollTo(0, saved.top)
+        return
+      }
+      document.getElementById('collection-title')?.focus({ preventScroll: true })
+    }
+    window.scrollTo(0, 0)
+  }, [hasLoaded, location.key, location.search, location.state, navigationType])
   const viewTotal = total.current
   const viewReviewCount = reviewCount.current
-  const viewKind = kind.current
-  const viewStatus = status.current
-  const viewArchived = archived.current
   const viewRecords = records.current
   const viewFailedImages = failedImages.current
   const viewLoading = loading.current
   const viewError = error.current
-  const viewOffset = offset.current
   const viewWikiCount = wikiCount.current
   const viewPages = pages.current
   const viewCompleted = completed()
@@ -104,8 +143,8 @@ export default function LibraryView() {
       <div className="page-heading">
         <div>
           <span className="eyebrow">个人资料库</span>
-          <h1>
-            我的收藏<span className="title-count">{viewTotal}</span>
+          <h1 id="collection-title" tabIndex={-1}>
+            内容<span className="title-count">{viewTotal}</span>
           </h1>
           <p>保存原始资料，留下每一次思考</p>
         </div>
@@ -150,9 +189,8 @@ export default function LibraryView() {
                 <button
                   key={tab.id}
                   className={classes('', { selected: viewKind === tab.id })}
-                  onClick={() => {
-                    kind.current = tab.id
-                  }}
+                  aria-pressed={viewKind === tab.id}
+                  onClick={() => changeFilter('kind', tab.id)}
                 >
                   {tab.label}
                 </button>
@@ -163,17 +201,9 @@ export default function LibraryView() {
               value={viewStatus}
               options={[
                 { id: '', label: '全部状态' },
-                { id: 'completed', label: '整理完成' },
-                { id: 'queued', label: '等待整理' },
-                { id: 'running', label: '正在整理' },
-                { id: 'failed', label: '处理失败' },
-                { id: 'waiting_configuration', label: '等待配置' },
-                { id: 'budget_exceeded', label: '额度不足' },
-                { id: 'cancelled', label: '已停止' },
+                ...collectionStatuses.map((id) => ({ id, label: statusLabels[id] })),
               ]}
-              onValueChange={(value) => {
-                status.current = value
-              }}
+              onValueChange={(value) => changeFilter('status', value)}
             />
           </div>
           <div className="list-caption">
@@ -181,12 +211,13 @@ export default function LibraryView() {
               {viewArchived ? '已归档' : '最近收藏'}{' '}
               <span className="subtle">{viewTotal} 条内容</span>
             </span>
+            <Link className="text-link" to="/trash">回收站</Link>
             <label className="archive-toggle">
               <input
                 checked={viewArchived}
                 type="checkbox"
                 onChange={(event) => {
-                  archived.current = event.currentTarget.checked
+                  changeFilter('archived', event.currentTarget.checked ? 'true' : '')
                 }}
               />{' '}
               查看归档
@@ -216,9 +247,10 @@ export default function LibraryView() {
               <div className="empty-symbol">
                 <Icon name="archive" size={28} />
               </div>
-              <h2>{viewArchived ? '暂无归档内容' : '保存第一份资料'}</h2>
-              <p>文字、链接、截图和文件，都可以从同一个入口保存</p>
-              {!viewArchived ? (
+              <h2>{viewKind || viewStatus ? '没有符合当前筛选的收藏' : viewArchived ? '暂无归档内容' : '保存第一份资料'}</h2>
+              {viewKind || viewStatus ? (
+                <button type="button" className="button" onClick={() => setQuery(viewArchived ? { archived: 'true' } : {})}>清除筛选</button>
+              ) : !viewArchived ? (
                 <Link to="/capture" className="button primary">
                   <Icon name="plus" />
                   记录内容
@@ -230,8 +262,11 @@ export default function LibraryView() {
               {(viewRecords ?? []).map((record) => (
                 <Link
                   key={record.id}
+                  id={'collection-record-' + record.id}
                   to={'/records/' + record.id}
+                  state={{ collectionSearch: location.search }}
                   className="record-card"
+                  onClick={() => writeTabDraft(listPositionKey, { search: location.search, id: record.id, top: window.scrollY })}
                 >
                   {record.preview?.thumbnail_url &&
                   viewFailedImages[record.id] !==
@@ -324,7 +359,7 @@ export default function LibraryView() {
                 className="button"
                 disabled={viewOffset === 0}
                 onClick={() => {
-                  offset.current -= limit
+                  changeFilter('page', viewOffset > limit ? String(viewOffset / limit) : '')
                 }}
               >
                 上一页
@@ -337,7 +372,7 @@ export default function LibraryView() {
                 className="button"
                 disabled={viewOffset + limit >= viewTotal}
                 onClick={() => {
-                  offset.current += limit
+                  changeFilter('page', String(viewOffset / limit + 2))
                 }}
               >
                 下一页

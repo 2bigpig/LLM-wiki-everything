@@ -5,7 +5,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import func, select
 
 from wiki_app import db
-from wiki_app.models import Analysis, ProcessingRun, Relation, WikiRevision
+from wiki_app.models import Analysis, ProcessingRun, Relation, Source, WikiRevision
 from wiki_app.modules.processing import graph
 
 
@@ -105,12 +105,166 @@ def test_record_edit_withdraws_current_edges_and_preserves_wiki_history(client, 
     wiki = client.get("/api/wiki/" + page_id).json()
     assert wiki["sources"][0]["stale"] and wiki["sources"][0]["id"] == source_id
     updated = client.get("/api/records/" + identifier).json()
-    graph.execute_run(updated["runs"][0]["id"], InMemorySaver())
+    assert updated["knowledge_update_required"] and len(updated["runs"]) == 1
+    assert updated["pages"][0]["affected"] and updated["knowledge_diff"]["body"]["after"]
+    assert wiki["knowledge_status"] == "pending_update"
+    confirmation = client.post(f"/api/records/{identifier}/update-knowledge", json={"content_version": 2})
+    assert confirmation.status_code == 200
+    graph.execute_run(confirmation.json()["id"], InMemorySaver())
     wiki = client.get("/api/wiki/" + page_id).json()
     assert wiki["source_ids"] and source_id not in wiki["source_ids"]
     assert any(edge["kind"] == "citation" for edge in client.get(graph_url).json()["edges"])
     history = client.get("/api/wiki/" + page_id + "/revisions/1").json()
     assert source_id in history["source_ids"]
+
+
+def test_wiki_current_sections_follow_crud_and_history_remains_available(client, monkeypatch):
+    from wiki_app.modules.knowledge.service import apply_wiki
+    from wiki_app.schemas import WikiDraft
+
+    def complete(*args):
+        if args[1] == "wiki":
+            return args[-1].model_validate({"pages": [], "reason": "此测试手工建立已验证 Wiki"})
+        return fake_complete(*args)
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    first, first_run = save_and_run(client, "独立原件 A，含失效后不应继续出现的结论。")
+    second, second_run = save_and_run(client, "独立原件 B，含应继续显示的验证结论。")
+    refs = [client.get("/api/records/" + item).json()["sources"][0]["id"] for item in (first, second)]
+    with db.transaction() as session:
+        sources = {identifier: session.get(Source, identifier) for identifier in refs}
+        page = apply_wiki(session, WikiDraft.model_validate({"title": "两类验证", "sections": [
+            {"heading": "共用节标题", "content": "被撤回的结论", "source_ids": refs},
+            {"heading": "共用节标题", "content": "有独立验证依据的结论", "source_ids": [refs[1]]},
+        ]}), first_run, sources, {})
+        identifier = page.id
+        apply_wiki(session, WikiDraft.model_validate({"title": page.title, "page_id": page.id, "sections": [
+            {"heading": "共用节标题", "content": "新增摘要", "source_ids": [refs[1]]},
+        ]}), second_run, sources, {page.id: page.version})
+
+    path = "/api/wiki/" + identifier
+    assert "有独立验证依据的结论" in client.get(path).json()["generated"]
+    result = client.post("/api/records/" + first + "/trash", json={"version": 1})
+    assert result.is_success, result.text
+    page = client.get(path).json()
+    assert page["knowledge_status"] == "pending_update"
+    assert "被撤回的结论" not in page["generated"]
+    assert "有独立验证依据的结论" in page["generated"]
+    assert "被撤回的结论" in client.get(path + "/revisions/1").json()["generated"]
+    assert "被撤回的结论" not in client.get(path + "/export").text
+    graph_response = client.get("/api/graph", params={"focus": "wiki:" + identifier}).json()
+    assert [item["source_id"] for edge in graph_response["edges"] if edge["kind"] == "citation"
+            for item in edge["evidence"]] == [refs[1]]
+    assert client.post("/api/trash/" + first + "/restore").is_success
+    assert "被撤回的结论" in client.get(path).json()["generated"]
+
+
+def test_invalid_optional_relation_does_not_block_wiki(client, monkeypatch):
+    from wiki_app.errors import ModelInvalidOutput
+
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    save_and_run(client)
+    def complete(*args):
+        if args[1] == "relate":
+            raise ModelInvalidOutput("缺少必填字段")
+        return fake_complete(*args)
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    record, _ = save_and_run(client, "Rerank 校验检索结果相关性并检查候选顺序。")
+    detail = client.get("/api/records/" + record).json()
+    assert detail["status"] == "completed"
+    assert "缺少必填字段" in detail["coverage"]["relation_note"]
+    assert detail["analyses"] and detail["pages"] and not detail["relations"]
+
+
+def test_optional_relations_keep_only_the_candidates_with_valid_evidence(client, monkeypatch):
+    def mixed(*args):
+        result = fake_complete(*args)
+        if args[1] == "relate":
+            bad = result.relations[0].model_copy(update={"kind": "contradicts", "target_source_id": "invented"})
+            return result.model_copy(update={"relations": [bad, *result.relations]})
+        return result
+
+    monkeypatch.setattr(graph.llm, "complete", mixed)
+    save_and_run(client)
+    identifier, _ = save_and_run(client, "Rerank 可以对候选结果进行二次排序。")
+    detail = client.get("/api/records/" + identifier).json()
+    assert detail["status"] == "completed" and detail["pages"]
+    assert len(detail["relations"]) == 1 and detail["relations"][0]["kind"] == "same_topic"
+    assert "1 条关联未通过原文核验" in detail["coverage"]["relation_note"]
+
+
+def test_graph_label_simplification_and_topic_changes_keep_record_identity(client, monkeypatch):
+    def initial(*args):
+        result = fake_complete(*args)
+        return result.model_copy(update={"topics": ["旧排序主题"]}) if args[1] == "analyze:0" else result
+
+    monkeypatch.setattr(graph.llm, "complete", initial)
+    title = "https://v.douyin.com/graph-sample/"
+    saved = client.post("/api/records", json={"title": title, "content": "示例说明如何验证排序结果。"}).json()
+    identifier = saved["id"]
+    path = "/api/records/" + identifier
+    graph.execute_run(client.get(path).json()["runs"][0]["id"], InMemorySaver())
+    node_id = "record:" + identifier
+    state = client.get("/api/graph", params={"focus": node_id}).json()
+    assert any(node["id"] == node_id and node["label"] == "旧排序主题" for node in state["nodes"])
+    assert client.get(path).json()["title"] == title
+
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    graph.execute_run(client.post(path + "/reanalyze").json()["id"], InMemorySaver())
+    state = client.get("/api/graph", params={"focus": node_id}).json()
+    assert any(node["id"] == node_id and node["label"] == "Rerank" for node in state["nodes"])
+    assert all(node["label"] != "旧排序主题" for node in state["nodes"])
+    assert not client.get("/api/graph", params={"q": "旧排序主题"}).json()["nodes"]
+
+
+def test_wiki_reuses_page_by_verified_relation_when_topic_title_changes(client, monkeypatch):
+    seen = []
+    def complete(*args):
+        if args[1] == "analyze:0" and "版本补充" in args[3]["sources"][0]["text"]:
+            return fake_complete(*args).model_copy(update={"topics": ["候选重排序使用条件"]})
+        if args[1] == "wiki":
+            seen.append([item["id"] for item in args[3]["existing_pages"]])
+        return fake_complete(*args)
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    save_and_run(client)
+    original = client.get("/api/wiki").json()["items"][0]
+    save_and_run(client, "Rerank 版本补充：限制候选项数量可以降低运行成本。")
+    assert seen == [[], [original["id"]]]
+    pages = client.get("/api/wiki").json()["items"]
+    assert len(pages) == 1 and pages[0]["id"] == original["id"] and len(pages[0]["source_ids"]) == 2
+
+
+def test_wiki_uses_a_compact_draft_after_confirmed_truncation(client, monkeypatch):
+    from wiki_app.errors import ModelOutputTruncated
+
+    def complete(*args):
+        if args[1] == "wiki":
+            raise ModelOutputTruncated()
+        return fake_complete(*args)
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    record, _ = save_and_run(client)
+    detail = client.get("/api/records/" + record).json()
+    assert detail["status"] == "completed" and detail["analyses"] and detail["pages"]
+
+
+def test_analysis_splits_a_confirmed_truncated_group(monkeypatch):
+    from wiki_app.errors import ModelOutputTruncated
+
+    stages = []
+    def complete(run, stage, instruction, payload, schema):
+        stages.append(stage)
+        if len(payload["sources"]) > 1:
+            raise ModelOutputTruncated()
+        return fake_complete(run, stage, instruction, payload, schema)
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    documents = [{"id": str(index), "text": str(index)} for index in range(2)]
+    parts = graph.analyze_group("sample-run", "analyze:0", "整理", {}, documents)
+    assert [part.points[0].source_ids for part in parts] == [["0"], ["1"]]
+    assert stages == ["analyze:0", "analyze:0:split0", "analyze:0:split1"]
 
 
 def test_no_key_preserves_extraction_then_resumes(client, monkeypatch):
@@ -157,7 +311,7 @@ def test_wiki_personal_edit_survives_ai_update_and_restore(client, monkeypatch):
     assert "我在面试里没解释清楚" in exported.text and "来源索引" in exported.text
 
 
-def test_concurrent_personal_edit_blocks_stale_ai_revision(client, monkeypatch):
+def test_concurrent_personal_edit_keeps_both_updates(client, monkeypatch):
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     save_and_run(client)
     page = client.get("/api/wiki").json()["items"][0]
@@ -175,8 +329,8 @@ def test_concurrent_personal_edit_blocks_stale_ai_revision(client, monkeypatch):
     monkeypatch.setattr(graph.llm, "complete", concurrent)
     record_id, _ = save_and_run(client, "Rerank 也需要进行离线评测。")
     updated = client.get(f"/api/wiki/{page['id']}").json()
-    assert updated["personal"] == "生成期间的人工修改" and updated["version"] == 2
-    assert client.get("/api/records/" + record_id).json()["status"] == "failed"
+    assert updated["personal"] == "生成期间的人工修改" and updated["version"] == 3
+    assert client.get("/api/records/" + record_id).json()["status"] == "completed"
 
 
 def test_invalid_citations_do_not_publish_analysis(client, monkeypatch):
@@ -294,3 +448,197 @@ def test_old_source_remains_traceable_after_edit_and_archive(client, monkeypatch
         assert all(
             r.status in ("completed", "cancelled") for r in session.scalars(select(ProcessingRun))
         )
+
+
+def test_metadata_edit_and_identical_save_do_not_queue(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    identifier, run_id = save_and_run(client)
+    url = f"/api/records/{identifier}"
+    original = client.get(url).json()
+    page = client.get("/api/wiki").json()["items"][0]
+    payload = {key: original[key] for key in ("version", "title", "content", "notes", "purpose")}
+    assert client.put(url, json=payload).json()["version"] == original["version"]
+    payload.update(title="NewMetaTitle", private_notes="MyPrivateOnlyNote")
+    updated = client.put(url, json=payload).json()
+    assert updated["version"] == 2 and updated["content_version"] == 1
+    assert not updated["knowledge_update_required"]
+    detail = client.get(url).json()
+    assert [run["id"] for run in detail["runs"]] == [run_id]
+    assert detail["sources"] == [{**original["sources"][0], "record_title": "NewMetaTitle"}]
+    from wiki_app.modules.search.service import retrieve
+
+    assert [hit["record_id"] for hit in retrieve("NewMetaTitle")] == [identifier]
+    assert retrieve("MyPrivateOnlyNote") == []
+    assert client.get("/api/wiki").json()["items"][0] == page
+
+
+@pytest.mark.parametrize("error", [False, True])
+def test_wiki_without_remaining_evidence_waits_or_retires(client, monkeypatch, error):
+    from wiki_app.errors import AppError
+    from wiki_app.integrations import web
+
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    identifier, _ = save_and_run(client)
+    record_url = f"/api/records/{identifier}"
+    page = client.get("/api/wiki").json()["items"][0]
+    page_url = f"/api/wiki/{page['id']}"
+    personal = client.put(page_url, json={"version": page["version"], "personal": "我的独立笔记"}).json()
+
+    def fetch(url):
+        if error:
+            raise AppError("测试来源不可访问", "network_error")
+        return "<title>仅标题</title>", url
+
+    monkeypatch.setattr(web, "fetch_html", fetch)
+    monkeypatch.setattr(graph.llm, "complete", lambda *args: pytest.fail("没有有效证据时不能调用模型"))
+    updated = client.put(record_url, json={
+        "version": 1, "title": "更新为仅链接", "content": "https://example.com/no-body",
+        "notes": "", "purpose": "auto",
+    }).json()
+    assert client.get(page_url).json()["knowledge_status"] == "pending_update"
+    confirmed = client.post(record_url + "/update-knowledge", json={"content_version": updated["content_version"]})
+    graph.execute_run(confirmed.json()["id"], InMemorySaver())
+    result = client.get(page_url).json()
+    assert result["personal"] == personal["personal"]
+    if error:
+        assert result["knowledge_status"] == "pending_update" and not result["generated"]
+        assert client.get(page_url + "/revisions/1").json()["generated"] == page["generated"]
+        assert client.get(record_url).json()["runs"][0]["error"]
+    else:
+        assert result["knowledge_status"] == "no_evidence" and not result["generated"] and not result["source_ids"]
+        assert result["revisions"][0]["actor"] == "system"
+    assert client.get(page_url + "/revisions/1").json()["source_ids"] == page["source_ids"]
+
+
+def test_edit_while_running_and_repeated_save_confirm_latest_only(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    identifier = client.post("/api/records", json={"content": "Rerank 最初的候选证据。"}).json()["id"]
+    url = f"/api/records/{identifier}"
+    before = client.get(url).json()
+    pending_data = {"version": before["version"], "title": before["title"], "notes": "", "purpose": "auto"}
+    superseded = before["runs"][0]["id"]
+
+    def edit_during_analyze(*args):
+        if args[1].startswith("analyze"):
+            assert client.put(url, json={**pending_data, "content": "Rerank 中间编辑。"}).status_code == 200
+        return fake_complete(*args)
+
+    monkeypatch.setattr(graph.llm, "complete", edit_during_analyze)
+    graph.execute_run(superseded, InMemorySaver())
+    mid = client.get(url).json()
+    assert mid["runs"][0]["status"] == "cancelled" and not mid["analyses"]
+    latest = client.put(url, json={**pending_data, "version": mid["version"], "content": "Rerank 最终证据。"}).json()
+    assert client.post(url + "/update-knowledge", json={"content_version": mid["content_version"]}).status_code == 409
+    update = {"content_version": latest["content_version"]}
+    first = client.post(url + "/update-knowledge", json=update)
+    second = client.post(url + "/update-knowledge", json=update)
+    assert first.json()["id"] == second.json()["id"]
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    graph.execute_run(first.json()["id"], InMemorySaver())
+    detail = client.get(url).json()
+    assert [source["text"] for source in detail["sources"] if not source["stale"]] == ["Rerank 最终证据。"]
+    assert len(detail["runs"]) == 2
+
+
+def test_punctuation_edit_preserves_wiki_source_and_first_queued_run(client, monkeypatch):
+    calls = []
+
+    def complete(*args):
+        calls.append(args[1])
+        return fake_complete(*args)
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    text = "周末准备。"
+    record_id, run_id = save_and_run(client, text)
+    url = f"/api/records/{record_id}"
+    detail = client.get(url).json()
+    page = client.get("/api/wiki").json()["items"][0]
+    calls.clear()
+
+    def edit(path, current):
+        fields = {key: current[key] for key in ("version", "title", "notes", "purpose")}
+        return client.put(path, json={**fields, "content": "周末，准备。"}).json()
+
+    saved = edit(url, detail)
+    assert (saved["original_version"], saved["content_version"]) == (2, 1)
+    assert saved["knowledge_reuse"] and not saved["knowledge_update_required"]
+    current = client.get(url).json()
+    assert current["content"] == "周末，准备。" and current["analyses"][0]["version"] == 1
+    assert current["analyses"][0]["original_version"] == current["runs"][0]["original_version"] == 1
+    assert [run["id"] for run in current["runs"]] == [run_id]
+    assert client.get("/api/wiki").json()["items"][0] == page
+    assert client.get("/api/sources/" + page["source_ids"][0]).json()["text"] == text
+    assert calls == []
+    explicit = client.post(url + "/reread").json()
+    assert explicit["version"] == explicit["original_version"] == 2
+    graph.execute_run(explicit["id"], InMemorySaver())
+    assert client.get(url).json()["analyses"][0]["original_version"] == 2
+    assert client.get("/api/sources/" + page["source_ids"][0]).json()["text"] == text
+
+    waiting = client.post("/api/records", json={"content": "周末准备。"}).json()
+    waiting_url = "/api/records/" + waiting["id"]
+    queued = client.get(waiting_url).json()["runs"][0]
+    assert edit(waiting_url, waiting)["status"] == "queued"
+    graph.execute_run(queued["id"], InMemorySaver())
+    after = client.get(waiting_url).json()
+    assert [(run["id"], run["status"]) for run in after["runs"]] == [(queued["id"], "completed")]
+    assert [source["text"] for source in after["sources"]] == [text]
+    field_values = {key: after[key] for key in ("version", "title", "notes", "purpose")}
+    response = client.put(waiting_url, json={**field_values, "content": "周末，准备一百五十克咖啡。"})
+    assert response.json()["knowledge_update_required"]
+    assert client.get(waiting_url).json()["knowledge_diff"]["body"]["before"] == "周末，准备。"
+
+
+def test_run_retry_binds_current_task_and_archiving_is_idempotent(client):
+    saved = client.post("/api/records", json={"content": "初始配比十五克。"}).json()
+    path = "/api/records/" + saved["id"]
+    old = client.get(path).json()["runs"][0]
+    values = {key: saved[key] for key in ("version", "title", "notes", "purpose")}
+    edited = client.put(path, json={**values, "content": "新配比一百五十克。", "update_knowledge": True}).json()
+    assert edited["status"] == "queued" and edited["content_version"] == 2
+    current = next(run for run in client.get(path).json()["runs"] if run["version"] == 2)
+    assert client.post("/api/runs/" + old["id"] + "/retry").json()["code"] == "superseded"
+    stop = client.post("/api/runs/" + current["id"] + "/cancel").json()
+    assert stop["status"] == "cancelled" and stop["scheduled_for"] is None and stop["error"] is None
+    current = client.get(path).json()["runs"][0]
+    retry = "/api/runs/" + current["id"] + "/retry"
+    receipt = {"updated_at": current["updated_at"]}
+    for _ in range(2):
+        assert client.post(retry, json=receipt).json()["id"] == current["id"]
+    client.post("/api/runs/" + current["id"] + "/cancel")
+    assert client.post(retry, json=receipt).json()["status"] == "cancelled"
+    for _ in range(2):
+        assert client.post(path + "/archive?archived=true").json()["archived"]
+    assert client.post(retry).json()["code"] == "archived"
+    assert all(run["archived"] for run in client.get("/api/runs").json()["items"])
+    assert not client.post(path + "/archive?archived=false").json()["archived"]
+    assert client.get(path).json()["status"] == "cancelled"
+
+
+def test_running_stop_drains_current_stage_without_starting_later_stages(client, monkeypatch):
+    saved = client.post("/api/records", json={"content": "运行中的任务用于测试停止。"}).json()
+    path = "/api/records/" + saved["id"]
+    run_id = client.get(path).json()["runs"][0]["id"]
+
+    def complete(*args):
+        assert args[1] == "analyze:0"
+        stopping = client.post("/api/runs/" + run_id + "/cancel").json()
+        assert stopping["status"] == "stopping" and stopping["scheduled_for"] is None
+        return fake_complete(*args)
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    graph.execute_run(run_id, InMemorySaver())
+    detail = client.get(path).json()
+    assert detail["status"] == detail["runs"][0]["status"] == "cancelled"
+    assert detail["runs"][0]["finished_at"] and not detail["analyses"] and not detail["pages"]
+
+
+def test_identifier_search_requires_whole_match_and_respects_archive(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    record, _ = save_and_run(client, "内部编号 QAWIKI-731 的参考资料。")
+    assert not client.get("/api/search", params={"q": "海底火山形成的板块构造"}).json()["items"]
+    assert not client.get("/api/search", params={"q": "QAWIKINOMATCH9V7M4K2Z"}).json()["items"]
+    assert not client.get("/api/search", params={"q": "QAWIKI-73"}).json()["items"]
+    assert client.get("/api/search", params={"q": "qawiki-731"}).json()["items"][0]["record_id"] == record
+    assert client.post("/api/records/" + record + "/archive?archived=true").is_success
+    assert not client.get("/api/search", params={"q": "QAWIKI-731"}).json()["items"]

@@ -23,15 +23,26 @@ from wiki_app.models import (
     WikiPage,
     now,
 )
-from wiki_app.modules.capture.service import current_inputs, history_matches, input_out
+from wiki_app.modules.capture.evidence import source_in_version
+from wiki_app.modules.capture.service import (
+    clone_inputs,
+    current_inputs,
+    history_matches,
+    input_out,
+    input_specs,
+)
 from wiki_app.modules.graph.service import valid_evidence
+from wiki_app.modules.knowledge.service import affected_wiki_ids, wiki_citations
 from wiki_app.modules.library.service import (
     cancel_runs,
     create_record,
     edit_record,
     get_record,
+    next_read_version,
     queue_run,
     retry_record,
+    stage_knowledge_edit,
+    update_knowledge,
 )
 from wiki_app.modules.review.insights import context_suggestions
 from wiki_app.modules.search.service import latest_analyses
@@ -42,8 +53,9 @@ from wiki_app.presentation import (
     record_out,
     run_out,
     source_out,
+    unresolved_run,
 )
-from wiki_app.schemas import Purpose, RecordCreate, RecordEdit, RelationFeedback
+from wiki_app.schemas import KnowledgeUpdate, Purpose, RecordCreate, RecordEdit, RelationFeedback
 
 router = APIRouter(tags=["收藏"])
 ClientKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=80)]
@@ -59,7 +71,7 @@ def list_records(
     offset: int = Query(default=0, ge=0),
 ):
     with db.SessionLocal() as session:
-        filters = [Record.archived.is_(archived)]
+        filters = [Record.deleted_at.is_(None), Record.archived.is_(archived)]
         if q.strip():
             filters.append(
                 or_(
@@ -68,7 +80,7 @@ def list_records(
                     Record.notes.contains(q, autoescape=True),
                     Record.id.in_(
                         select(Source.record_id).where(
-                            Source.version == Record.version,
+                            source_in_version(Record.version),
                             Source.text.contains(q, autoescape=True),
                         )
                     ),
@@ -135,16 +147,17 @@ def record_detail(record_id: str):
     with db.SessionLocal() as session:
         record = get_record(session, record_id)
         analyses = list(
-            session.scalars(
-                select(Analysis)
+            session.execute(
+                select(Analysis, ProcessingRun.original_version)
+                .join(ProcessingRun, ProcessingRun.id == Analysis.run_id)
                 .where(Analysis.record_id == record_id)
                 .order_by(Analysis.created_at.desc())
                 .limit(get_settings().record_history_limit)
             )
         )
         runs = list(
-            session.scalars(
-                select(ProcessingRun)
+            session.execute(
+                select(ProcessingRun, unresolved_run())
                 .where(ProcessingRun.record_id == record_id)
                 .order_by(ProcessingRun.created_at.desc())
                 .limit(get_settings().record_history_limit)
@@ -165,13 +178,9 @@ def record_detail(record_id: str):
         ):
             other_id = relation.target_id if relation.record_id == record_id else relation.record_id
             other = session.get(Record, other_id)
-            evidence_sources = [
-                session.get(Source, item["source_id"]) for item in relation.evidence
-            ]
-            stale = any(
-                source is None or source.version != session.get(Record, source.record_id).version
-                for source in evidence_sources
-            )
+            if other.deleted_at:
+                continue
+            stale = not valid_evidence(session, relation.evidence)
             relations.append(
                 {
                     **columns(relation, "id kind explanation evidence feedback"),
@@ -181,11 +190,12 @@ def record_detail(record_id: str):
                     "stale": stale,
                 }
             )
-        source_ids = {s.id for s in sources}
+        affected = set(affected_wiki_ids(session, record.id, record.version)) if record.knowledge_changes else set()
         pages = [
-            columns(page, "id title version updated_at")
-            for page in session.scalars(select(WikiPage))
-            if source_ids.intersection(page.source_ids)
+            {**columns(page, "id title version updated_at"), "affected": page.id in affected}
+            for page in session.scalars(select(WikiPage).where(WikiPage.id.in_(
+                wiki_citations(session).with_only_columns(WikiPage.id).where(Source.record_id == record.id),
+            )).order_by(WikiPage.updated_at.desc(), WikiPage.id))
         ]
         from wiki_app.modules.library.previews import public_items
 
@@ -193,12 +203,13 @@ def record_detail(record_id: str):
             RecordPreview.record_id == record_id, RecordPreview.version == record.version))
         previews = public_items(session, preview_row)
         return {
-            **record_out(record, analyses[0] if analyses else None),
+            **record_out(record, analyses[0][0] if analyses else None),
+            "knowledge_diff": (record.source_edit or {}).get("changes", {}),
             "preview": next((item for item in previews if item["thumbnail_url"]), None),
             "previews": previews,
             "preview_status": preview_row.status if preview_row else "pending",
-            "analyses": [analysis_out(a) for a in analyses],
-            "runs": [run_out(r) for r in runs],
+            "analyses": [analysis_out(a, raw_version) for a, raw_version in analyses],
+            "runs": [run_out(r, unresolved) for r, unresolved in runs],
             "sources": source_out(session, sources),
             "attachments": attachments_out(session, record_id),
             "relations": relations,
@@ -221,6 +232,7 @@ def preview_image(record_id: str, version: int, item_id: str):
     from wiki_app.modules.library.previews import image_path
 
     with db.SessionLocal() as session:
+        get_record(session, record_id)
         return FileResponse(image_path(session, record_id, version, item_id), media_type="image/jpeg",
                             headers={"X-Content-Type-Options": "nosniff"})
 
@@ -243,6 +255,12 @@ def update_record(record_id: str, data: RecordEdit):
         return record_out(edit_record(session, record_id, data))
 
 
+@router.post("/records/{record_id}/update-knowledge")
+def confirm_knowledge_update(record_id: str, data: KnowledgeUpdate):
+    with db.transaction() as session:
+        return run_out(update_knowledge(session, record_id, data.content_version, data.original_version))
+
+
 @router.post("/records/{record_id}/retry")
 def retry(record_id: str):
     with db.transaction() as session:
@@ -261,24 +279,37 @@ def reread(record_id: str):
         record = get_record(session, record_id, lock=True)
         if record.archived:
             raise AppError("请先恢复归档记录。")
+        if record.status == "pending_update":
+            raise AppError("请先确认更新知识。", "update_required", 409)
+        if "frozen_content" in record.source_edit:
+            # 主动重读时使用最新原文，并重新读取用户已选来源。
+            stage_knowledge_edit(session, record, input_specs(session, record),
+                                 input_specs(session, record, latest=True), {"body"}, reuse_existing=False)
+            return run_out(queue_run(session, record))
         cancel_runs(session, record)
         old_version = record.version
-        record.version += 1
+        next_read_version(record)
         record.coverage = {}
-        from wiki_app.modules.capture.service import clone_inputs
-
         clone_inputs(session, record, old_version)
         return run_out(queue_run(session, record))
 
 
 @router.post("/records/{record_id}/archive")
-def archive(record_id: str):
+def archive(record_id: str, archived: bool | None = None):
     with db.transaction() as session:
         record = get_record(session, record_id, lock=True)
-        record.archived = not record.archived
+        desired = not record.archived if archived is None else archived
+        if desired == record.archived:
+            return record_out(record)
+        record.archived = desired
         if record.archived:
             cancel_runs(session, record)
-            record.status = "cancelled"
+            if record.status in ("queued", "running", "waiting_schedule", "waiting_configuration", "budget_exceeded", "stopping"):
+                record.status = "cancelled"
+        elif record.knowledge_changes and not session.scalar(select(ProcessingRun.id).where(
+            ProcessingRun.record_id == record.id, ProcessingRun.version == record.version,
+        )):
+            record.status = "pending_update"
         return record_out(record)
 
 
@@ -288,6 +319,7 @@ def download_file(attachment_id: str):
         attachment = session.get(Attachment, attachment_id)
         if not attachment:
             raise AppError("附件不存在。", "not_found", 404)
+        get_record(session, attachment.record_id)
         path = storage_path(attachment.storage_key)
         if not path.is_file():
             raise AppError("附件文件缺失，请检查持久化目录和备份。", "not_found", 404)
@@ -306,6 +338,7 @@ def source_detail(source_id: str):
         source = session.get(Source, source_id)
         if not source:
             raise AppError("引用片段不存在。", "not_found", 404)
+        get_record(session, source.record_id)
         return source_out(session, [source])[0]
 
 

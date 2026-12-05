@@ -10,3 +10,8 @@
 .model-dialog::backdrop { background:rgb(15 23 42 / 30%); }.model-dialog summary { margin:16px 0; cursor:pointer; }
 .model-manager code { overflow-wrap:anywhere; }
 @media(max-width:600px) { .model-manager,.model-dialog { padding:16px; }.model-form-grid { grid-template-columns:1fr; }.model-profile { padding-left:10px; } }
+
+.model-token-limits { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.model-token-limits dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 8px 0; }
+.model-token-limits dt, .model-token-limits small { color: var(--muted); }
+.model-token-limits dd { margin: 0; }

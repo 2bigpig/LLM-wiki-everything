@@ -56,6 +56,7 @@ def test_postgres_migration_checkpoint_search_and_queue(monkeypatch, tmp_path, c
         config.attributes["version_table_schema"] = schema
         command.upgrade(config, "head")
         from wiki_app.modules.model_management.scheduling import prepare_schema
+
         prepare_schema(db.engine)
         with PostgresSaver.from_conn_string(get_settings().postgres_dsn) as saver:
             saver.setup()

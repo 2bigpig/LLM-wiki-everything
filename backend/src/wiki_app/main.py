@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import aliased
 
 from wiki_app import db
 from wiki_app.config import get_settings
@@ -23,12 +24,15 @@ from wiki_app.modules.capture.router import router as capture_router
 from wiki_app.modules.graph.router import router as graph_router
 from wiki_app.modules.knowledge.router import router as wiki_router
 from wiki_app.modules.library.router import router as library_router
+from wiki_app.modules.library.service import get_record, latest_run, retry_record, stop_run
+from wiki_app.modules.library.trash_router import router as trash_router
 from wiki_app.modules.model_management import budget
 from wiki_app.modules.model_management.router import router as models_router
 from wiki_app.modules.model_management.schemas import BudgetApprovalInput
 from wiki_app.modules.review.router import router as review_router
-from wiki_app.modules.search.service import retrieve
-from wiki_app.presentation import run_out
+from wiki_app.modules.search.service import identifier_query, retrieve
+from wiki_app.presentation import run_out, unresolved_run
+from wiki_app.schemas import RunRetry
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +111,7 @@ async def database_error(request: Request, exc: SQLAlchemyError):
 # 开发阶段直接访问；用户登录与 RBAC 后续统一接入，不再维护临时共享口令。
 api = APIRouter(prefix="/api")
 api.include_router(models_router)
+api.include_router(trash_router)
 api.include_router(library_router)
 api.include_router(wiki_router)
 
@@ -127,7 +132,9 @@ def overview():
             ),
             "pages": session.scalar(select(func.count()).select_from(WikiPage)),
             "relations": session.scalar(
-                select(func.count()).select_from(Relation).where(Relation.feedback != "ignored")
+                select(func.count()).select_from(Relation).where(Relation.feedback != "ignored",
+                    Relation.record_id.in_(select(Record.id).where(Record.deleted_at.is_(None))),
+                    Relation.target_id.in_(select(Record.id).where(Record.deleted_at.is_(None))))
             ),
             "pending": session.scalar(
                 select(func.count())
@@ -198,13 +205,28 @@ def approve_budget(data: BudgetApprovalInput):
 @api.get("/runs")
 def runs(limit: int = Query(default=100, ge=1, le=200)):
     with db.SessionLocal() as session:
+        other = aliased(ProcessingRun)
+        current = select(other.id).where(other.record_id == Record.id, other.version == Record.version
+            ).order_by(other.created_at.desc(), other.id.desc()).limit(1).correlate(Record).scalar_subquery()
         rows = session.execute(
-            select(ProcessingRun, Record.title)
-            .join(Record)
+            select(ProcessingRun, Record, current.label("current_id"), unresolved_run())
+            .join(Record).where(Record.deleted_at.is_(None))
             .order_by(ProcessingRun.created_at.desc())
             .limit(limit)
         )
-        return {"items": [{**run_out(run), "record_title": title} for run, title in rows]}
+        return {"items": [{**run_out(run, unresolved), "record_title": record.title, "archived": record.archived,
+            "current_version": record.version, "superseded": run.id != current_id}
+            for run, record, current_id, unresolved in rows]}
+
+
+@api.post("/runs/{run_id}/retry")
+def retry_run(run_id: str, data: RunRetry | None = None):
+    with db.transaction() as session:
+        run = session.get(ProcessingRun, run_id)
+        if not run:
+            raise AppError("任务不存在。", "not_found", 404)
+        return run_out(retry_record(session, run.record_id, run_id=run_id,
+                                    expected_update=data.updated_at if data else None))
 
 
 @api.post("/runs/{run_id}/cancel")
@@ -213,14 +235,12 @@ def cancel_run(run_id: str):
         run = session.get(ProcessingRun, run_id)
         if not run:
             raise AppError("任务不存在。", "not_found", 404)
-        record = session.scalar(
-            select(Record).where(Record.id == run.record_id).with_for_update(key_share=True)
-        )
+        record = get_record(session, run.record_id, lock=True)
         session.refresh(run)
-        if run.status in ("queued", "running", "waiting_schedule"):
-            run.status, run.scheduled_for, run.error = "cancelled", None, None
-            if record.version == run.version:
-                record.status = "cancelled"
+        if (not record.archived and run.status in ("queued", "running", "waiting_schedule",
+                "waiting_configuration", "budget_exceeded") and run == latest_run(session, record)):
+            stop_run(run)
+            record.status = run.status
         return run_out(run)
 
 
@@ -232,7 +252,7 @@ def search(q: str = Query(min_length=1, max_length=300)):
 
     with db.transaction() as session:
         enabled = public_status(session)["embeddings"]
-    return {"items": items, "semantic": enabled and not warnings, "warnings": warnings}
+    return {"items": items, "semantic": enabled and not warnings and not identifier_query(q), "warnings": warnings}
 
 
 api.include_router(capture_router)

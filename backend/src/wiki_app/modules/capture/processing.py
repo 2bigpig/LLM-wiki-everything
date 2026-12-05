@@ -7,13 +7,14 @@ from sqlalchemy import select
 from wiki_app import db
 from wiki_app.errors import AppError, ConfigurationRequired
 from wiki_app.models import Attachment, CaptureInput, CapturePart, Record, Source, now
+from wiki_app.modules.capture.evidence import source_in_version
 from wiki_app.modules.capture.rules import link_identity
 from wiki_app.modules.capture.service import current_inputs, ensure_inputs, resource_for
 
 
 def checked_record(session, record_id, version):
     record = session.scalar(select(Record).where(Record.id == record_id).with_for_update(key_share=True))
-    if not record or record.archived or record.version != version or record.status == "cancelled":
+    if not record or record.archived or record.version != version or record.status in ("cancelled", "stopping"):
         raise AppError("记录版本已更新或归档，停止旧来源处理。", "cancelled", 409)
     return record
 
@@ -31,7 +32,7 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
     with db.transaction() as session:
         inputs = ensure_inputs(session, checked_record(session, record.id, record.version))
     for item in inputs:
-        if not item.included or item.status in ("succeeded", "failed", "partial", "waiting_browser", "skipped"):
+        if not item.included or item.status in ("succeeded", "failed", "partial", "waiting_browser", "unavailable", "skipped"):
             continue
         credentials = {}
         try:
@@ -70,7 +71,7 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
                 try:
                     raw, details = read_content_part(record, item, part, credentials)
                     with db.transaction() as session:
-                        checked_record(session, record.id, record.version)
+                        current_record = checked_record(session, record.id, record.version)
                         stored_part = session.get(CapturePart, part.id)
                         # 来源身份由稳定部分key组成，与下载URL或错误重试次数无关。
                         origin = "part:" + str(uuid5(NAMESPACE_URL, item.origin + ":" + part.part_key))
@@ -80,7 +81,7 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
                                 session.add(Source(id=sid, record_id=record.id, version=record.version,
                                     input_id=item.id, origin=origin, ordinal=ordinal, text=piece["text"], method=piece["method"],
                                     locator={**piece["locator"], "part_key": part.part_key, "part_id": part.id},
-                                    search_text=searchable(record.title + " " + piece["text"])))
+                                    search_text=searchable(current_record.title + " " + piece["text"])))
                         stored_part.status = "succeeded" if raw else "unavailable"
                         stored_part.error, stored_part.error_code = None, None
                         stored_part.details, stored_part.fetched_at = details, now()
@@ -118,10 +119,10 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
                 stored.fetched_at = now()
     with db.SessionLocal() as session:
         current = session.get(Record, record.id)
-        if current.version != record.version or current.archived or current.status == "cancelled":
+        if current.version != record.version or current.archived or current.status in ("cancelled", "stopping"):
             raise AppError("记录已更新或停止处理。", "cancelled", 409)
         inputs = current_inputs(session, current)
-        sources = list(session.scalars(select(Source).where(Source.record_id == record.id, Source.version == record.version)))
+        sources = list(session.scalars(select(Source).where(Source.record_id == record.id, source_in_version(record.version))))
     failures = [f"{item.label}：{item.error}" for item in inputs if item.error]
     details = [detail for item in inputs for detail in item.details] + failures
     if not sources and any(item.error_code == "configuration_required" for item in inputs):
@@ -130,7 +131,7 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
             "no_readable_content", "no_audio") for item in inputs):
         raise AppError("；".join(failures), "read_failed")
     pieces = [{key: getattr(source, key) for key in ("input_id", "text", "method", "locator", "origin", "ordinal")}
-              for source in sources]
+              for source in sources if source.version == record.version]
     return pieces, {"status": "saved_only" if not sources else "partial" if failures else "complete",
         "details": list(dict.fromkeys(details)), "source_count": len(sources),
         "wiki_note": "尚未取得可分析文字；原始内容、元数据与预览已保留。" if not sources else "",

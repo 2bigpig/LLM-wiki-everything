@@ -57,7 +57,7 @@ def check_environment():
             names += ("resources", "capture_inputs", "topics", "record_topics", "capture_insights",
                       "review_batches", "review_cards", "review_preferences", "resource_review_states")
             names += ("model_connections", "managed_models", "model_revisions", "model_preferences",
-                      "model_probes", "embedding_spaces", "source_vectors")
+                      "model_probes", "embedding_spaces", "source_vectors", "record_source_uses")
             with connection.cursor() as cursor:
                 missing = []
                 for name in names:
@@ -67,15 +67,19 @@ def check_environment():
             if missing:
                 raise RuntimeError(f"数据库缺少表 {', '.join(missing)}；请执行：{MIGRATE_COMMAND}")
             with connection.cursor() as cursor:
-                for table in ("record_previews", "token_budget_approvals", "token_budget_alerts", "capture_parts"):
+                for table in ("record_previews", "token_budget_approvals", "token_budget_alerts", "capture_parts", "wiki_repairs", "file_removals"):
                     cursor.execute("SELECT to_regclass(%s)", (table,))
                     if cursor.fetchone()[0] is None:
                         raise RuntimeError("数据库缺少当前运行表，请执行 scripts/prepare-model-settings.ps1 完成开发环境准备。")
             with connection.cursor() as cursor:
                 for table, required in {"model_preferences": {"llm_schedule"},
-                        "processing_runs": {"llm_admitted_at", "scheduled_for"},
+                        "processing_runs": {"llm_admitted_at", "scheduled_for", "original_version"},
                         "capture_insights": {"llm_admitted_at", "scheduled_for"},
-                        "record_previews": {"generation_revision"}}.items():
+                        "record_previews": {"generation_revision"},
+                        "model_calls": {"receipt"},
+                        "wiki_pages": {"sections"}, "wiki_revisions": {"sections"},
+                        "record_topics": {"active"},
+                        "records": {"edit_version", "private_notes", "knowledge_changes", "source_edit", "deleted_at", "previously_archived"}}.items():
                     cursor.execute("SELECT column_name FROM information_schema.columns "
                         "WHERE table_schema=current_schema() AND table_name=%s", (table,))
                     if required - {row[0] for row in cursor.fetchall()}:

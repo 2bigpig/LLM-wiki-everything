@@ -100,6 +100,18 @@ export default function WikiDetailView() {
     void load()
   }, [])
   const viewPage = page.current
+  const pendingRepair = viewPage?.repair?.status
+  useEffect(() => {
+    if (!pendingRepair || !['queued', 'waiting_schedule', 'budget_exceeded'].includes(pendingRepair)) return
+    const timer = window.setInterval(() => { if (!document.hidden) void load() }, 5000)
+    return () => window.clearInterval(timer)
+  }, [pendingRepair, route.params.id])
+  // 正文沿用历史版，已撤下的引用在阅读视图中只显示标记，原稿和修订仍可追溯。
+  const visibleIds = new Set(viewPage?.sources?.map(source => source.id))
+  const generated = (viewPage?.generated ?? '').replace(
+    /\[(来源 \d+)\]\(\/records\/[\w-]+#source-([\w-]+)\)/g,
+    (link, label: string, id: string) => visibleIds.has(id) ? link : label + '（已撤下）',
+  )
   const viewEditing = editing.current
   const viewPersonal = personal.current
   const viewBusy = busy.current
@@ -153,7 +165,24 @@ export default function WikiDetailView() {
                   </span>
                   <span className="subtle">点击引用，可核对原文</span>
                 </div>
-                <MarkdownContent content={viewPage.generated} />
+                {viewPage.knowledge_status === 'pending_update' ? (
+                  <p className="notice" role="status">知识待更新 · 这里只显示仍有完整证据的章节。上次生成内容可以在历史版本中查看。</p>
+                ) : viewPage.knowledge_status === 'no_evidence' ? (
+                  <p className="notice">当前没有有效证据。可在历史版本中查看原生成内容。</p>
+                ) : null}
+                {viewPage.repair && viewPage.knowledge_status === 'pending_update' && (
+                  <div className="notice" role="status">
+                    {viewPage.repair.error || (viewPage.repair.status === 'queued' ? '已排队复核剩余来源。' : '可用剩余来源重写此页。')}
+                    {['manual', 'failed'].includes(viewPage.repair.status) && <button className="button small" disabled={busy.current}
+                      onClick={async () => {
+                        busy.current = true
+                        try { await post('/wiki/' + viewPage.id + '/repair'); await load(); invalidate() }
+                        catch (e) { notify((e as Error).message, true) }
+                        finally { busy.current = false }
+                      }}>复核此页</button>}
+                  </div>
+                )}
+                <MarkdownContent content={generated} />
               </article>
               <section className="paper reading-paper personal-section">
                 <div className="section-title">

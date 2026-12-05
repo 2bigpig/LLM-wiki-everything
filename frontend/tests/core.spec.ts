@@ -10,7 +10,7 @@ test('保存短文、追溯来源、维护个人 Wiki，并找回旧内容', asy
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /^我的收藏/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^内容/ })).toBeVisible()
   await page.goto('/capture')
   const dialog = page.locator('.capture-form')
   await expect(dialog).toBeVisible()
@@ -59,4 +59,33 @@ test('来源中的 HTML 与图片不能执行，设置和任务页面可访问',
   await navigate(page, '整理进度')
   await expect(page.getByRole('table')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
+})
+
+test('搜索框随路由同步，切换查询时忽略迟到结果', async ({ page }) => {
+  let releaseFirst: () => void = () => {}
+  const delayed = new Promise<void>(resolve => { releaseFirst = resolve })
+  await page.route('**/api/search?*', async route => {
+    const q = new URL(route.request().url()).searchParams.get('q')!
+    if (q === '先提交') await delayed
+    await route.fulfill({ json: { semantic: false, items: [{
+      id: q, record_id: q, record_title: q, text: q + ' 的证据', locator: {},
+    }] } }).catch(() => {})
+  })
+  await page.goto('/search?q=' + encodeURIComponent('先提交'))
+  const global = page.getByRole('textbox', { name: '搜索知识库' })
+  const results = page.getByRole('textbox', { name: '搜索资料' })
+  await expect(global).toHaveValue('先提交')
+  await results.fill('后提交')
+  await results.press('Enter')
+  await expect(global).toHaveValue('后提交')
+  await expect(page.locator('.search-result')).toContainText('后提交 的证据')
+  releaseFirst()
+  await expect(page.locator('.search-result')).toContainText('后提交 的证据')
+  await page.goBack()
+  await expect(global).toHaveValue('先提交')
+  await expect(results).toHaveValue('先提交')
+  await expect(page.locator('.search-result')).toContainText('先提交 的证据')
+  await page.goForward()
+  await expect(global).toHaveValue('后提交')
+  await expect(results).toHaveValue('后提交')
 })

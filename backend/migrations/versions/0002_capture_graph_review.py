@@ -2,7 +2,7 @@
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 revision = "0002"
 down_revision = "0001"
@@ -36,7 +36,10 @@ def upgrade():
             if attachment.storage_key.startswith("derived/platform-"):
                 attachment.derived = True
         session.flush()
-        for record in session.scalars(sa.select(models.Record)):
+        # 旧初始化只读取当时已存在的列，开发期扩展字段由运行结构准备入口补齐。
+        record_columns = (models.Record.id, models.Record.title, models.Record.content, models.Record.url,
+                          models.Record.notes, models.Record.version, models.Record.status, models.Record.updated_at)
+        for record in session.scalars(sa.select(models.Record).options(load_only(*record_columns))):
             # 旧短文里的引用链接仍属于原文，升级不把它们变成新的自动读取任务。
             inputs = ensure_inputs(session, record, legacy=True)
             for source in session.scalars(sa.select(models.Source).where(
@@ -60,7 +63,7 @@ def upgrade():
                         item.status = "failed"
                         item.error = "旧版本未保留该来源的成功读取结果，可单独重试。"
         for analysis in session.scalars(sa.select(models.Analysis).order_by(models.Analysis.created_at)):
-            sync_topics(session, analysis)
+            sync_topics(session, analysis, legacy=True)
         session.flush()
 
 

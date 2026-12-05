@@ -12,7 +12,7 @@ export default function CaptureView() {
         </div>
         <CaptureForm />
         <p className="capture-draft-note">
-          切换页面可继续当前草稿，刷新或关闭页面后不保留
+          切换页面或刷新可恢复本标签页的草稿文字。刷新后需要重新选择附件。
         </p>
       </div>
     </>

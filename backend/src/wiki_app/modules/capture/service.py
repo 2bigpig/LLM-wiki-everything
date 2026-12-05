@@ -13,11 +13,13 @@ from wiki_app.models import (
     CaptureInput,
     CapturePart,
     Record,
+    RecordSourceUse,
     Resource,
     Source,
     new_id,
     now,
 )
+from wiki_app.modules.capture.evidence import input_in_version, source_in_version
 from wiki_app.modules.capture.rules import digest, link_identity, recognize
 
 
@@ -41,51 +43,71 @@ def current_inputs(session, record: Record) -> list[CaptureInput]:
     ).order_by(CaptureInput.position, CaptureInput.id)))
 
 
-def ensure_inputs(session, record: Record, excluded: list[str] | None = None, *, legacy=False) -> list[CaptureInput]:
-    """创建当前版本来源；已有版本不重建，以保留逐来源状态和重试幂等。"""
-    existing = current_inputs(session, record)
-    if existing:
-        return existing
-    parsed = {"body": record.content.strip(), "links": []} if legacy else recognize(record.content)
+def normalized_text(value: str) -> str:
+    return value.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def input_specs(session, record: Record, *, legacy=False, latest=False):
+    """同一份纯规则清单用于比较和落库，跟抓取后更新的资源身份解耦。"""
+    # 旧初始化脚本会在运行期字段补齐前调用这里，使用当时表上的原文。
+    content = record.content if legacy or latest else (record.source_edit or {}).get("frozen_content", record.content)
+    parsed = {"body": content, "links": []} if legacy else recognize(content)
     links = parsed["links"]
     if record.url:
         identity, url = link_identity(record.url)
         if all(item["identity"] != identity for item in links):
-            links.insert(0, {"identity": identity, "url": url, "kind": "web"})
-    excluded = set(excluded or [])
-    settings = get_settings()
-    if sum(item["url"] not in excluded for item in links) > settings.capture_max_links:
-        raise AppError(f"一次最多自动读取 {settings.capture_max_links} 个链接。", "capture_limit")
-    result = []
-
-    def add(resource, kind, origin, label, **values):
-        item = CaptureInput(id=new_id(), record_id=record.id, version=record.version,
-                            resource_id=resource.id, kind=kind, origin=origin,
-                            label=label[:500], position=len(result), **values)
-        session.add(item)
-        result.append(item)
-
-    if parsed["body"]:
-        resource = resource_for(session, "text", parsed["body"], record.title)
-        add(resource, "text", "body", "原始输入", text=parsed["body"])
-    if record.notes.strip():
-        resource = resource_for(session, "text", record.notes, "收藏原因")
-        add(resource, "text", "notes", "收藏原因", text=record.notes)
+            links.insert(0, {"identity": identity, "url": url})
+    body, notes = normalized_text(parsed["body"]), normalized_text(record.notes)
+    specs = []
+    if body:
+        specs.append(dict(kind="text", origin="body", label="原始输入", identity=body, text=body))
+    if notes:
+        specs.append(dict(kind="text", origin="notes", label="收藏原因", identity=notes, text=notes))
     for index, link in enumerate(links):
-        resource = resource_for(session, "url", link["identity"], link["url"], link["url"])
-        included = link["url"] not in excluded
-        add(resource, "url", f"link:{index}", link["url"], url=link["url"],
-            included=included, status="queued" if included else "skipped")
-    attachments = list(session.scalars(select(Attachment).where(Attachment.record_id == record.id)))
+        specs.append(dict(kind="url", origin=f"link:{index}", label=link["url"],
+                          identity=link["identity"], url=link["url"]))
     seen = set()
-    for attachment in attachments:
-        if attachment.derived:
-            continue
+    for attachment in session.scalars(select(Attachment).where(
+        Attachment.record_id == record.id, Attachment.derived.is_(False)
+    )):
         if attachment.sha256 in seen:
             continue
         seen.add(attachment.sha256)
-        resource = resource_for(session, "file", attachment.sha256, attachment.filename)
-        add(resource, "file", attachment.id, attachment.filename, attachment_id=attachment.id)
+        specs.append(dict(kind="file", origin=attachment.id, label=attachment.filename,
+                          identity=attachment.sha256, attachment_id=attachment.id))
+    return specs
+
+
+def spec_key(spec):
+    return spec["kind"], spec["origin"] if spec["kind"] == "text" else "", spec["identity"]
+
+
+def ensure_inputs(session, record: Record, excluded: list[str] | None = None, *, legacy=False,
+                  specs=None, excluded_keys=None) -> list[CaptureInput]:
+    """创建当前版本来源；已有版本不重建，以保留逐来源状态和重试幂等。"""
+    existing = current_inputs(session, record)
+    if existing:
+        return existing
+    specs = input_specs(session, record, legacy=legacy) if specs is None else specs
+    excluded = set(excluded or [])
+    excluded_keys = set(excluded_keys or ())
+    enabled = {spec_key(spec) for spec in specs
+               if spec_key(spec) not in excluded_keys and spec.get("url") not in excluded}
+    maximum = get_settings().capture_max_links
+    if sum(key[0] == "url" for key in enabled) > maximum:
+        raise AppError(f"一次最多自动读取 {maximum} 个链接。", "capture_limit")
+    result = []
+    for position, spec in enumerate(specs):
+        fields = dict(spec)
+        identity = fields.pop("identity")
+        label = record.title if spec["origin"] == "body" else spec["label"]
+        resource = resource_for(session, spec["kind"], identity, label, spec.get("url"))
+        included = spec_key(spec) in enabled
+        item = CaptureInput(id=new_id(), record_id=record.id, version=record.version,
+                            resource_id=resource.id, position=position, included=included,
+                            status="queued" if included else "skipped", **fields)
+        session.add(item)
+        result.append(item)
     session.flush()
     return result
 
@@ -98,6 +120,8 @@ def create_capture(session, *, text="", url=None, title="", notes="", purpose="a
     if client_key:
         existing = session.scalar(select(Record).where(Record.client_key == client_key))
         if existing:
+            if existing.deleted_at:
+                raise AppError("该次收藏已移入回收站。", "deleted", 410)
             return existing
     files = files or []
     if not text.strip() and not url and not files:
@@ -150,7 +174,7 @@ def history_matches(session, record: Record) -> list[dict]:
     rows = session.execute(select(CaptureInput.resource_id, Record).join(
         Record, Record.id == CaptureInput.record_id
     ).where(CaptureInput.resource_id.in_(ids), CaptureInput.origin != "notes", Record.id != record.id,
-            Record.created_at <= record.created_at,
+            Record.created_at <= record.created_at, Record.deleted_at.is_(None),
             CaptureInput.version == Record.version).order_by(Record.created_at.desc(), Record.id)
             .limit(get_settings().graph_max_nodes))
     matches, seen = [], set()
@@ -164,61 +188,85 @@ def history_matches(session, record: Record) -> list[dict]:
     return matches
 
 
+def reuse_inputs(session, record, old_version, pairs, *, retry_input=None, retry_part=None):
+    """沿输入归属复制读取状态，对未失效的片段复用证据 ID 和向量。"""
+    parts_by_input = {}
+    for part in session.scalars(select(CapturePart).where(CapturePart.input_id.in_(pairs))):
+        parts_by_input.setdefault(part.input_id, []).append(part)
+    retry_keys = {}
+    for old_id, (old, replacement) in pairs.items():
+        retry_keys[old_id] = set()
+        retrying = old_id == retry_input
+        replacement.resource_id, replacement.url = old.resource_id, old.url
+        replacement.status = "queued" if retrying else old.status
+        replacement.details = [] if retrying else list(old.details)
+        replacement.error = None if retrying else old.error
+        replacement.error_code = None if retrying else old.error_code
+        replacement.fetched_at = None if retrying else old.fetched_at
+        for part in parts_by_input.get(old_id, []):
+            reset = retrying and (not retry_part or part.id == retry_part) and part.status in (
+                "failed", "waiting_browser", "unavailable",
+            )
+            if reset:
+                retry_keys[old_id].add(part.part_key)
+            session.add(CapturePart(id=new_id(), input_id=replacement.id, part_key=part.part_key,
+                kind=part.kind, label=part.label, status="queued" if reset else part.status,
+                payload=dict(part.payload), metadata_json=dict(part.metadata_json),
+                details=[] if reset else list(part.details), error=None if reset else part.error,
+                error_code=None if reset else part.error_code, fetched_at=None if reset else part.fetched_at))
+    owner = input_in_version(old_version)
+    sources = session.execute(select(Source, owner).where(
+        Source.record_id == record.id, source_in_version(old_version),
+    ))
+    for source, old_id in sources:
+        if old_id is None:
+            # 少量旧数据只有来源片段，按明确的正文或备注来源匹配。
+            legacy_origin = {"user_text": "body", "user_note": "notes"}.get(source.method, source.origin)
+            old_id = next((key for key, (old, _) in pairs.items() if old.origin == legacy_origin), None)
+        if old_id not in pairs or source.locator.get("part_key") in retry_keys[old_id]:
+            continue
+        if old_id == retry_input and not parts_by_input.get(old_id):
+            continue
+        session.add(RecordSourceUse(source_id=source.id, version=record.version, input_id=pairs[old_id][1].id))
+
+
 def clone_inputs(session, record: Record, old_version: int, failed_only=False, retry_input=None, retry_part=None):
-    """复制新读取版本；成功部分复用，旧来源ID与历史引用永远不修改。"""
+    """重读建立新输入版本，单部分重试复用其余成功证据。"""
     old = list(session.scalars(select(CaptureInput).where(
         CaptureInput.record_id == record.id, CaptureInput.version == old_version)))
     if not old:
         return ensure_inputs(session, record)
+    pairs = {}
     for item in old:
         values = {key: getattr(item, key) for key in ("resource_id", "origin", "kind", "label",
                   "url", "text", "attachment_id", "position", "included")}
-        copy = CaptureInput(id=new_id(), record_id=record.id, version=record.version, **values)
-        selected = not retry_input or item.id == retry_input
-        copy.status = "queued" if item.included else "skipped"
-        if failed_only:
-            copy.status = "queued" if selected and item.status in ("failed", "partial", "waiting_browser", "unavailable") else item.status
-            copy.details, copy.error, copy.error_code = list(item.details), item.error, item.error_code
-            copy.fetched_at = item.fetched_at
-        session.add(copy)
-        session.flush()
-        if not failed_only:
-            continue
-        part_map, retry_keys = {}, set()
-        for part in session.scalars(select(CapturePart).where(CapturePart.input_id == item.id)):
-            retrying = selected and (not retry_part or part.id == retry_part) and part.status in ("failed", "waiting_browser", "unavailable")
-            new_part = CapturePart(id=new_id(), input_id=copy.id, part_key=part.part_key, kind=part.kind,
-                label=part.label, status="queued" if retrying else part.status, payload=dict(part.payload),
-                metadata_json=dict(part.metadata_json), details=list(part.details),
-                error=None if retrying else part.error, error_code=None if retrying else part.error_code,
-                fetched_at=None if retrying else part.fetched_at)
-            session.add(new_part)
-            part_map[part.part_key] = new_part.id
-            if retrying:
-                retry_keys.add(part.part_key)
-        for source in session.scalars(select(Source).where(Source.input_id == item.id)):
-            key = source.locator.get("part_key")
-            if key in retry_keys or not part_map and copy.status == "queued":
-                continue
-            sid = str(uuid5(NAMESPACE_URL, f"{record.id}:{record.version}:{source.origin}:{source.ordinal}"))
-            locator = dict(source.locator)
-            if key in part_map:
-                locator["part_id"] = part_map[key]
-            session.add(Source(id=sid, record_id=record.id, version=record.version,
-                input_id=copy.id, origin=source.origin, ordinal=source.ordinal,
-                text=source.text, locator=locator, method=source.method, search_text=source.search_text,
-                embedding=source.embedding, embedding_model=source.embedding_model))
+        replacement = CaptureInput(id=new_id(), record_id=record.id, version=record.version,
+            status="queued" if item.included else "skipped", **values)
+        session.add(replacement)
+        pairs[item.id] = item, replacement
+    session.flush()
+    if failed_only:
+        reuse_inputs(session, record, old_version, pairs, retry_input=retry_input, retry_part=retry_part)
+        from wiki_app.modules.library.previews import reuse_previews
+
+        reuse_previews(session, record, old_version, pairs)
 
 
 def retry_failed(session, record_id: str, input_id: str, part_id=None):
     """重试只增加读取版本，不增加收藏事件；可只重试一个失败分支。"""
-    from wiki_app.modules.library.service import ACTIVE, cancel_runs, get_record, queue_run
+    from wiki_app.modules.library.service import (
+        ACTIVE,
+        cancel_runs,
+        get_record,
+        next_read_version,
+        queue_run,
+    )
 
     record = get_record(session, record_id, lock=True)
     item = session.get(CaptureInput, input_id)
     if not item or item.record_id != record.id or item.version != record.version:
         raise AppError("来源版本已更新，请刷新后重试。", "version_conflict", 409)
-    if record.archived or record.status in ACTIVE:
+    if record.archived or record.status in (*ACTIVE, "pending_update"):
         raise AppError("请等待处理结束或恢复归档后再重试。", "already_running", 409)
     if item.status not in ("failed", "partial", "waiting_browser", "unavailable"):
         raise AppError("只能重试尚未读取成功的来源。")
@@ -228,7 +276,7 @@ def retry_failed(session, record_id: str, input_id: str, part_id=None):
             raise AppError("内容部分不存在、已更新或已读取成功。", "version_conflict", 409)
     cancel_runs(session, record)
     old_version = record.version
-    record.version += 1
+    next_read_version(record)
     record.coverage = {}
     clone_inputs(session, record, old_version, failed_only=True, retry_input=input_id, retry_part=part_id)
     return queue_run(session, record)

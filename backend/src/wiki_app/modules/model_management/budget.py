@@ -136,6 +136,7 @@ def stage_totals(session, starts, end):
     stage = case(
         (ModelCall.operation.in_(("test", "embedding")), ModelCall.operation),
         (ModelCall.stage.like("analyze:%"), "analyze"),
+        (ModelCall.stage.like("wiki:%"), "wiki"),
         (ModelCall.stage.in_(("analyze", "relate", "wiki", "revisit")), ModelCall.stage),
         else_="other",
     )
@@ -176,7 +177,7 @@ def view(session, current=None):
     return {"used_tokens": daily["used_tokens"], "limit": daily["limit"],
         "has_estimates": daily["estimated_tokens"] > 0, "daily": daily, "periods": periods, "stages": stages,
         "approvals": [columns(item, "id day timezone additional_tokens reason created_at") for item in approvals],
-        "calls": [columns(item, "id run_id stage model status charged_tokens input_tokens output_tokens duration_seconds created_at connection_id revision_id operation") for item in calls]}
+        "calls": [columns(item, "id run_id stage model status charged_tokens input_tokens output_tokens duration_seconds created_at connection_id revision_id operation receipt") for item in calls]}
 
 
 def activity(session, current=None):

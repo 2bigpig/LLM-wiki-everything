@@ -150,7 +150,8 @@ def daily_cards(session, clock=None):
     if not review_active(session, clock):
         return {**meta, "items": []}
     day = clock.astimezone(ZoneInfo(settings.review_timezone)).date().isoformat()
-    query = select(ReviewCard).join(ReviewBatch).where(
+    query = select(ReviewCard).join(ReviewBatch).join(Record, Record.id == ReviewCard.record_id).where(
+        Record.deleted_at.is_(None),
         ReviewBatch.local_date == day, ReviewBatch.timezone == settings.review_timezone,
         ReviewCard.feedback.in_(("pending", "helpful"))).order_by(ReviewCard.created_at, ReviewCard.id)
     items = []
@@ -158,6 +159,13 @@ def daily_cards(session, clock=None):
         state = session.get(ResourceReviewState, card.resource_id)
         if state and (state.blocked or state.paused_until and utc(state.paused_until) > clock):
             continue
+        if card.kind == "revisit":
+            count = session.scalar(select(func.count(distinct(Record.id))).join(CaptureInput).where(
+                Record.deleted_at.is_(None), Record.archived.is_(False), CaptureInput.version == Record.version,
+                CaptureInput.included.is_(True), CaptureInput.origin != "notes",
+                CaptureInput.resource_id == card.resource_id))
+            if count != card.evidence.get("captures"):
+                continue
         if card.evidence.get("sources") and not valid_evidence(session, card.evidence["sources"]):
             continue
         if card.evidence.get("relation_id"):

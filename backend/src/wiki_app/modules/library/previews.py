@@ -19,6 +19,7 @@ from wiki_app.errors import AppError
 from wiki_app.integrations import link_preview, media, platform_video, web
 from wiki_app.integrations.storage import storage_path
 from wiki_app.models import Attachment, CaptureInput, Record, RecordPreview, Source, now
+from wiki_app.modules.capture.evidence import input_in_version, source_in_version
 
 logger = logging.getLogger(__name__)
 GENERATION_REVISION = 2
@@ -41,13 +42,29 @@ def request_preview(session, record_id, version, retry=False):
                 raise  # 只吸收相同待办竞争，外键/结构错误不能伪装为成功。
     elif retry and row.status != "pending":
         row.status = "pending"
+        row.items = [{**item, "reused": False} for item in row.items]
     return row
+
+
+def reuse_previews(session, record, old_version, pairs):
+    """新版本沿用已登记的旧封面，暂不为待确认的新链接派发网络任务。"""
+    old = session.scalar(select(RecordPreview).where(
+        RecordPreview.record_id == record.id, RecordPreview.version == old_version,
+    ))
+    if not old:
+        return
+    row = request_preview(session, record.id, record.version)
+    row.items = [
+        {**item, "id": pairs[item["id"]][1].id, "reused": True,
+         "thumbnail_version": item.get("thumbnail_version", old_version)}
+        for item in old.items if item["id"] in pairs and item.get("thumbnail_key")
+    ]
 
 
 def pending():
     """Worker 分批为历史资料准备待办；GET 列表绝不访问外网或运行抽帧。"""
     with db.transaction() as session:
-        records = session.scalars(select(Record).where(Record.archived.is_(False),
+        records = session.scalars(select(Record).where(Record.archived.is_(False), Record.status != "pending_update",
             ~select(RecordPreview.id).where(RecordPreview.record_id == Record.id,
                 RecordPreview.version == Record.version).exists())
             .order_by(Record.created_at.desc()).limit(get_settings().dispatch_batch_size))
@@ -55,7 +72,7 @@ def pending():
             request_preview(session, record.id, record.version)
         # 只补齐当前版本的旧链接预览，修订号确保失败后不会每轮无限重试。
         for row in session.scalars(select(RecordPreview).join(Record).where(
-            RecordPreview.version == Record.version, Record.archived.is_(False),
+            RecordPreview.version == Record.version, Record.archived.is_(False), Record.status != "pending_update",
             RecordPreview.generation_revision < GENERATION_REVISION, RecordPreview.status != "pending",
             select(CaptureInput.id).where(CaptureInput.record_id == Record.id,
                 CaptureInput.version == Record.version, CaptureInput.kind == "url",
@@ -64,7 +81,7 @@ def pending():
     with db.SessionLocal() as session:
         return list(session.scalars(select(RecordPreview.id).join(Record).where(
             RecordPreview.status == "pending", RecordPreview.version == Record.version,
-            Record.archived.is_(False)).limit(get_settings().dispatch_batch_size)))
+            Record.archived.is_(False), Record.status != "pending_update").limit(get_settings().dispatch_batch_size)))
 
 
 def thumbnail(source, target):
@@ -111,22 +128,31 @@ def generate(identifier):
         if not row or row.status != "pending":
             return
         record = session.get(Record, row.record_id)
-        if not record or record.archived or record.version != row.version:
+        if not record or record.archived or record.version != row.version or record.status == "pending_update":
             return
         inputs = list(session.scalars(select(CaptureInput).where(CaptureInput.record_id == record.id,
             CaptureInput.version == row.version, CaptureInput.included.is_(True)).order_by(CaptureInput.position)))
         attachments = {a.id: a for a in session.scalars(select(Attachment).where(Attachment.record_id == record.id))}
-        sources = list(session.scalars(select(Source).where(Source.record_id == record.id, Source.version == row.version)))
+        rows = list(session.execute(select(Source, input_in_version(row.version)).where(
+            Source.record_id == record.id, source_in_version(row.version),
+        )))
+        sources = [source for source, _ in rows]
         previous = {value["id"]: value for value in row.items}
     items = []
     for item in inputs:
+        old = previous.get(item.id)
+        if old and old.get("reused") and old.get("thumbnail_key") and storage_path(old["thumbnail_key"]).is_file():
+            items.append(old)
+            continue
         attachment = attachments.get(item.attachment_id)
         if item.kind == "url":
             # 已下载的平台媒体只能通过同一来源的证据定位，不能误配其他视频。
-            matched = next((attachments.get(s.locator.get("attachment_id")) for s in sources
-                if s.input_id == item.id and s.locator.get("attachment_id") in attachments), None)
+            matched = next((attachments.get(s.locator.get("attachment_id")) for s, input_id in rows
+                if input_id == item.id and s.locator.get("attachment_id") in attachments
+                and attachments[s.locator["attachment_id"]].media_type.startswith("video/")), None)
             attachment = matched or attachment
-            kind = "video" if platform_video.is_platform_video(item.url or "") or link_preview.is_douyin(item.url or "") else "image"
+            is_video = matched or platform_video.is_platform_video(item.url or "") or link_preview.is_douyin(item.url or "")
+            kind = "video" if is_video else "image"
         elif attachment and attachment.media_type.startswith(("image/", "video/")):
             kind = "video" if attachment.media_type.startswith("video/") else "image"
         else:
@@ -155,20 +181,20 @@ def generate(identifier):
             old = previous.get(item.id)
             if old and old.get("thumbnail_key") and storage_path(old["thumbnail_key"]).is_file():
                 # 重试失败仍保留上次可读画面，不把已成功的来源清空。
-                for key in ("thumbnail_key", "thumbnail_digest", "origin", "duration_seconds"):
+                for key in ("thumbnail_key", "thumbnail_digest", "thumbnail_version", "origin", "duration_seconds"):
                     value[key] = old.get(key)
                 value["status"] = "ready"
             logger.warning("预览未完成 record_id=%s input_id=%s error=%s", record.id, item.id, type(exc).__name__)
         items.append(value)
     with db.transaction() as session:
+        current = session.get(Record, record.id, with_for_update=True)
         stored = session.get(RecordPreview, identifier)
-        if not stored:
+        if not stored or not current or current.deleted_at:
             return
         stored.items = items
         successes = any(i["thumbnail_key"] for i in items)
         stored.status = "not_applicable" if not items else "partial" if successes and any(i["error_code"] for i in items) else "ready" if successes else "unavailable"
         stored.generation_revision = GENERATION_REVISION
-        current = session.get(Record, record.id)
         if current.version == row.version and not current.archived:
             # 预览完成也是资料更新，让已打开的图谱自动取得画面。
             current.updated_at = now()
@@ -306,7 +332,8 @@ def image_path(session, record_id, version, item_id):
     if not value:
         raise AppError("预览尚未生成。", "not_found", 404)
     path = storage_path(value["thumbnail_key"])
-    expected = storage_path(f"derived/previews/{record_id}/v{version}")
+    thumbnail_version = value.get("thumbnail_version") or version
+    expected = storage_path(f"derived/previews/{record_id}/v{thumbnail_version}")
     if not path.is_relative_to(expected) or not path.is_file():
         raise AppError("预览文件不存在。", "not_found", 404)
     return path

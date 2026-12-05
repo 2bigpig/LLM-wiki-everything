@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from sqlalchemy import select, text
 
 from wiki_app import db
+from wiki_app.errors import ModelRequestUncertain
 from wiki_app.models import ModelCall, ProcessingRun, Record, now
 
 # 事务级派发锁和会话级执行锁使用同一个稳定键，避免检查与入队分离。
@@ -72,17 +73,26 @@ def recover_stalled_job(job, settings):
             record = session.get(Record, run.record_id, with_for_update=True) if run else None
             if run is not None:
                 session.refresh(run, with_for_update=True)
+                # 心跳过期且执行锁已释放，发送过的请求只标记待核对，保留额度与调用 ID。
+                unresolved = list(session.scalars(select(ModelCall).where(ModelCall.run_id == run.id,
+                    ModelCall.operation == "llm", ModelCall.status.in_(("reserved", "unknown"))).with_for_update()))
+                for call in unresolved:
+                    if call.status == "reserved":
+                        call.status = "unknown"
+                        call.receipt = {"reason": "工作者失联，未收到厂商回执。"}
+            if run and run.status == "stopping":
+                run.status, run.finished_at = "cancelled", now()
+                if record and not record.archived and run.version == record.version:
+                    record.status = "cancelled"
             active = bool(run and record and not record.archived and run.version == record.version
                           and run.status in ("queued", "running"))
             if active:
-                unresolved = session.scalar(select(ModelCall.id).where(ModelCall.run_id == run.id,
-                    ModelCall.status.in_(("reserved", "unknown"))).limit(1))
                 stop = stop or bool(unresolved) or run.attempts >= settings.worker_max_attempts
                 if stop:
                     run.status = record.status = "failed"
                     run.finished_at, run.scheduled_for = now(), None
                     run.error = (
-                        "上次模型请求结果未确认。核对厂商用量后，可使用重新分析再次发起。" if unresolved
+                        ModelRequestUncertain.message if unresolved
                         else "后台任务中断或自动恢复次数已达上限，请手动继续处理。"
                     )
                 else:
@@ -90,7 +100,10 @@ def recover_stalled_job(job, settings):
                     run.status = record.status = "queued"
             stop = stop or not active
         if stop:
-            session.execute(text("SELECT procrastinate_finish_job_v1(:id, 'failed', false)"), {"id": job.id})
+            # 显式使用当前 schema 的队列状态类型，避免隔离队列与 public 的重载歧义。
+            session.execute(text("SELECT procrastinate_finish_job_v1("
+                                 "CAST(:id AS bigint), CAST('failed' AS procrastinate_job_status), false)"),
+                            {"id": job.id})
             if job.queueing_lock:
                 session.execute(text("""
                     SELECT procrastinate_cancel_job_v1(id, false, false)

@@ -131,3 +131,12 @@
     scroll-behavior: auto !important;
   }
 }
+
+.capture-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.capture-receipt > span { flex: 1 1 220px; }

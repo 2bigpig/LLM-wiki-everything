@@ -22,6 +22,7 @@ from wiki_app.models import (
     new_id,
 )
 
+from . import capabilities
 from .schemas import STAGES, ConnectionInput, ModelInput
 
 LOCK = 81020261120
@@ -126,9 +127,24 @@ def save_model(session, data, identifier=None):
     row.connection_id, row.name, row.enabled = data.connection_id, data.name, data.enabled
     session.flush()
     config = data.model_dump(exclude={"name", "enabled"})
+    for optional in ("limit_overrides", "output_parameter"):
+        if config[optional] is None:
+            config.pop(optional)
     config.update(protocol=connection.protocol, base_url=connection.base_url,
                   endpoint_version=connection.endpoint_version, provider=connection.provider)
     previous = session.get(ModelRevision, row.revision_id)
+    if data.kind == "llm":
+        prior = previous.config if previous else {}
+        same_target = all(prior.get(field) == config[field]
+                          for field in ("connection_id", "endpoint_version", "model"))
+        limits = capabilities.resolve(connection_out(connection), data.model, data.limit_overrides,
+                                      prior.get("capabilities") if same_target else None)
+        ceiling = limits["limits"].get("output")
+        if ceiling and data.max_output_tokens > ceiling:
+            if "max_output_tokens" in data.model_fields_set:
+                raise AppError(f"此模型单次输出上限为 {ceiling:,} Tokens。", "output_token_limit")
+            config["max_output_tokens"] = ceiling
+        config["capabilities"] = limits
     if not previous or previous.config != config:
         revision = ModelRevision(id=new_id(), model_id=row.id, config=config)
         session.add(revision)
@@ -150,6 +166,17 @@ def revision_config(session, revision_id):
     return {**revision.config, "revision_id": revision.id, "model_id": model.id}
 
 
+def freeze_capabilities(session, run, identifier):
+    """旧模型修订仍可服务新任务；仅在首次领取修订时冻结能力，避免目录更新影响重试。"""
+    revision = session.get(ModelRevision, identifier) if identifier else None
+    if not revision or "capabilities" in revision.config:
+        return
+    connection = session.get(ModelConnection, revision.config["connection_id"])
+    if connection and connection.endpoint_version == revision.config["endpoint_version"]:
+        run.model_snapshot = {**run.model_snapshot, "capabilities":
+                              capabilities.resolve(connection_out(connection), revision.config["model"])}
+
+
 def snapshot(session, run):
     if run.model_snapshot is None:
         config_lock(session)
@@ -158,6 +185,7 @@ def snapshot(session, run):
         model = session.get(ManagedModel, identifier) if identifier else None
         # 所有阶段冻结同一默认修订，历史覆写仍留在库中，但不再用于新任务。
         run.model_snapshot = dict.fromkeys(STAGES, model.revision_id if model and model.enabled else None)
+        freeze_capabilities(session, run, run.model_snapshot["default"])
     return run.model_snapshot
 
 
@@ -173,7 +201,11 @@ def resolve_run(session, run_id, stage):
         identifier = model.revision_id if model and model.enabled else None
         if identifier:
             run.model_snapshot = dict.fromkeys(STAGES, identifier)
-    return revision_config(session, identifier)
+            freeze_capabilities(session, run, identifier)
+    config = revision_config(session, identifier)
+    if "capabilities" in run.model_snapshot:
+        config["capabilities"] = run.model_snapshot["capabilities"]
+    return config
 
 
 def connection_out(row):
@@ -185,15 +217,18 @@ def connection_out(row):
 def overview(session):
     prefs = preferences(session)
     models = []
+    connections = {row.id: connection_out(row) for row in session.scalars(select(ModelConnection))}
     for row in session.scalars(select(ManagedModel)):
         revision = session.get(ModelRevision, row.revision_id)
         probes = list(session.scalars(select(ModelProbe).where(ModelProbe.revision_id == row.revision_id)
                       .order_by(ModelProbe.created_at.desc()).limit(5)))
         models.append({"id": row.id, "name": row.name, "enabled": row.enabled,
             "revision_id": row.revision_id, **revision.config,
+            "capabilities": revision.config.get("capabilities") or capabilities.resolve(
+                connections[revision.config["connection_id"]], revision.config["model"]),
             "probes": [{"kind": p.kind, "succeeded": p.succeeded, "detail": p.detail,
                         "duration_seconds": p.duration_seconds, "created_at": p.created_at} for p in probes]})
-    return {"connections": [connection_out(c) for c in session.scalars(select(ModelConnection))],
+    return {"connections": list(connections.values()),
             "models": models, "bindings": {"default": prefs.bindings.get("default")}, "active_space_id": prefs.active_space_id}
 
 

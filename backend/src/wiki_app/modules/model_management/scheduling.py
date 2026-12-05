@@ -89,13 +89,20 @@ def refresh_waiting(session, policy, current):
             if created.tzinfo is None:
                 created = created.replace(tzinfo=timezone.utc)
             # 扫描跨过边界时，不把扫描开始后才提交的任务算入旧批次。
-            if created <= current and open_now and policy.enabled and policy.end_policy == "finish_batch" and target.llm_admitted_at is None:
+            admit = created <= current and open_now and policy.enabled and policy.end_policy == "finish_batch"
+            if target.status != WAITING and (not admit or target.llm_admitted_at is not None):
+                continue
+            # 扫描与实际修改之间可能已停止或归档，持锁后重新读取。
+            record = session.scalar(select(Record).where(Record.id == target.record_id).with_for_update(key_share=True))
+            session.refresh(target, with_for_update=True)
+            if record.archived or record.version != target.version or target.status not in (ready, "running", WAITING):
+                continue
+            if admit and target.llm_admitted_at is None:
                 target.llm_admitted_at = current
             if target.status == WAITING:
                 if open_now or policy.end_policy == "finish_batch" and target.llm_admitted_at is not None:
                     target.status, target.scheduled_for, target.error = ready, None, None
                     if isinstance(target, ProcessingRun):
-                        record = session.get(Record, target.record_id)
                         record.status = ready
                 else:
                     if scheduled_for is None:

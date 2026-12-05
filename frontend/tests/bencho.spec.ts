@@ -37,7 +37,7 @@ test('Bencho 选择器支持键盘关闭、选择和减少动态效果', async (
   ).toBeTruthy()
 })
 
-test('Bencho 进度跟随后端状态，停止与重试使用现有接口', async ({ page }) => {
+test('Bencho 进度跟随后端状态，停止与重试使用任务 ID', async ({ page }) => {
   const now = new Date().toISOString()
   const run: Run = {
     id: 'bencho-run',
@@ -60,8 +60,9 @@ test('Bencho 进度跟随后端状态，停止与重试使用现有接口', asyn
     run.status = 'cancelled'
     return route.fulfill({ json: run })
   })
-  await page.route('**/api/records/bencho-record/retry', (route) => {
+  await page.route('**/api/runs/bencho-run/retry', (route) => {
     actions.push(route.request().method() + ' retry')
+    expect(route.request().postDataJSON()).toEqual({ updated_at: now })
     run.status = 'queued'
     run.stage = 'queued'
     return route.fulfill({ json: run })
@@ -75,6 +76,54 @@ test('Bencho 进度跟随后端状态，停止与重试使用现有接口', asyn
   await row.getByRole('button', { name: '重试', exact: true }).click()
   await expect(row.getByText('等待整理', { exact: true })).toBeVisible()
   expect(actions).toEqual(['POST cancel', 'POST retry'])
+})
+
+test('模型请求结果未确认时，核对后才可以重新分析', async ({ page, request }) => {
+  const response = await request.post('/api/records', {
+    data: { title: '未确认的模型请求', content: '测试重新分析前的确认。' },
+  })
+  expect(response.status()).toBe(201)
+  const { id } = await response.json()
+  const path = '/api/records/' + id
+  const detail = (await (await request.get(path)).json()) as RecordDetail
+  const run: Run = {
+    ...detail.runs[0],
+    record_title: detail.title,
+    status: 'failed',
+    stage: 'analyze',
+    error: '上次模型请求结果未确认。核对厂商用量后，可使用重新分析再次发起。',
+    error_code: 'model_request_uncertain',
+  }
+
+  await page.route('**/api/runs', (route) =>
+    route.fulfill({ json: { items: [run] } }),
+  )
+  await page.route('**' + path, (route) =>
+    route.fulfill({ json: { ...detail, status: 'failed', analyses: [], runs: [run] } }),
+  )
+  const actions: string[] = []
+  await page.route('**' + path + '/*', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    actions.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ json: { ...run, status: 'queued' } })
+  })
+
+  await page.goto('/tasks')
+  const row = page.getByRole('row', { name: /未确认的模型请求/ })
+  await expect(row.getByRole('button', { name: '重试', exact: true })).toHaveCount(0)
+  await row.getByRole('link', { name: '查看并重新分析' }).click()
+  await expect(page).toHaveURL('/records/' + id)
+  await expect(page.getByRole('button', { name: '继续处理', exact: true })).toHaveCount(0)
+  const button = page.getByRole('button', { name: '重新分析', exact: true }).first()
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('可能产生费用')
+    return dialog.dismiss()
+  })
+  await button.click()
+  expect(actions).toEqual([])
+  page.once('dialog', (dialog) => dialog.accept())
+  await button.click()
+  await expect.poll(() => actions).toEqual([path + '/reanalyze'])
 })
 
 test('图谱认可关系后可打开原文，浏览器前进和后退保留旧链接', async ({

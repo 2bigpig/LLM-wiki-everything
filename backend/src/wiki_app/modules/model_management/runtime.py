@@ -2,6 +2,7 @@
 
 import math
 from functools import cached_property
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -19,6 +20,15 @@ def model_error(exc):
         reason = "请求超时"
     message = f"模型调用失败：{reason}（{code}）。请检查连接和模型参数。"
     # 读取超时可能发生在厂商已完成请求之后，只有明确限流或连接阶段失败自动重试。
+    body = getattr(exc, "body", None)
+    body = body.get("error", body) if isinstance(body, dict) else {}
+    reason_code = str(body.get("code", "")).lower() if isinstance(body, dict) else ""
+    if status in (400, 413, 422) and reason_code in {
+        "context_length_exceeded", "prompt_too_long", "input_too_long", "max_context_length_exceeded",
+    }:
+        return AppError("厂商拒绝了当前输入长度。请刷新模型能力或降低部署的输入上限后重试。", "context_limit", 400)
+    if status in (400, 422) and reason_code in {"max_tokens_exceeded", "max_output_tokens_exceeded"}:
+        return AppError("厂商拒绝了当前输出上限。请刷新模型能力并核对设置。", "output_token_limit", 400)
     cause = exc.__cause__
     if status == 429 or isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)) or isinstance(
         cause, (httpx.ConnectError, httpx.ConnectTimeout)
@@ -42,8 +52,17 @@ def chat(config, key, messages, schema=None):
     if protocol in ("openai", "deepseek", "azure"):
         from langchain_openai import AzureChatOpenAI, ChatOpenAI
         with client() as http:
-            kwargs.update(http_client=http, max_tokens=config["max_output_tokens"])
+            kwargs.update(http_client=http, include_response_headers=True)
             extra = {} if config["thinking"] == "default" else {"thinking": {"type": config["thinking"]}}
+            parameter = config.get("output_parameter")
+            if not parameter and "capabilities" in config:
+                official_openai = urlsplit(config["base_url"]).hostname == "api.openai.com"
+                parameter = "max_completion_tokens" if official_openai or protocol == "azure" else "max_tokens"
+            # 兼容接口可能只认识 max_tokens；通过 extra_body 保留原字段，避免 SDK 自动改名。
+            if parameter:
+                extra[parameter] = config["max_output_tokens"]
+            else:
+                kwargs["max_tokens"] = config["max_output_tokens"]
             if extra:
                 kwargs["extra_body"] = extra
             if protocol == "azure":
@@ -97,12 +116,35 @@ def chat(config, key, messages, schema=None):
     if isinstance(content, list):
         content = "".join(x.get("text", "") for x in content if isinstance(x, dict) and x.get("type") == "text")
     return {"text": content or "", "usage": raw.usage_metadata or {}, "parsed": None,
-            "incomplete": incomplete(raw)}
+            "incomplete": incomplete(raw), "refusal": refused(raw), "provider_id": provider_receipt(raw)}
 
 
 def incomplete(message):
-    reason = str(message.response_metadata.get("finish_reason", message.response_metadata.get("stop_reason", ""))).lower()
-    return reason in ("length", "max_tokens", "max_output_tokens")
+    metadata = message.response_metadata
+    reason = metadata.get("finish_reason", metadata.get("stop_reason", ""))
+    return str(getattr(reason, "name", reason)).lower().split(".")[-1] in ("length", "max_tokens", "max_output_tokens")
+
+
+def refused(message):
+    metadata = message.response_metadata
+    reason = metadata.get("finish_reason", metadata.get("stop_reason", ""))
+    return bool(message.additional_kwargs.get("refusal")) or str(getattr(reason, "name", reason)).lower().split(".")[-1] in (
+        "refusal", "content_filter", "safety", "blocked",
+    )
+
+
+def provider_receipt(message):
+    metadata = message.response_metadata
+    headers = metadata.get("headers") or {}
+    return headers.get("x-request-id") or headers.get("apim-request-id") or metadata.get("id")
+
+
+def truncated_completion(completion):
+    usage = completion.usage
+    return {"provider_id": completion.id, "usage": {
+        "input_tokens": usage.prompt_tokens, "output_tokens": usage.completion_tokens,
+        "total_tokens": usage.total_tokens,
+    } if usage else None}
 
 
 def structured(result):
@@ -110,7 +152,8 @@ def structured(result):
     parsed = result.get("parsed")
     return {"text": parsed.model_dump_json() if parsed is not None else "",
             "parsed": parsed, "usage": result["raw"].usage_metadata or {},
-            "incomplete": incomplete(result["raw"])}
+            "incomplete": incomplete(result["raw"]), "refusal": refused(result["raw"]),
+            "provider_id": provider_receipt(result["raw"])}
 
 
 def validate_vectors(vectors, count):

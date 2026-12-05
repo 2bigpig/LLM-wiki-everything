@@ -3,14 +3,14 @@
 from collections import deque
 from datetime import datetime
 
-from sqlalchemy import cast, func, or_, select, true
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Text, cast, func, or_, select
 
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
 from wiki_app.models import (
     Analysis,
     CaptureInput,
+    CapturePart,
     Record,
     RecordPreview,
     RecordTopic,
@@ -20,46 +20,64 @@ from wiki_app.models import (
     Topic,
     WikiPage,
 )
+from wiki_app.modules.capture.evidence import active_source_ids, input_in_version, source_in_version
 from wiki_app.modules.capture.rules import digest
-from wiki_app.modules.knowledge.service import contains_quote
+from wiki_app.modules.knowledge.service import (
+    contains_quote,
+    current_page_content,
+    current_page_source_ids,
+    wiki_citations,
+)
 from wiki_app.presentation import record_out
+
+from .labels import GRAPH_LABEL_LENGTH, clean_label, resource_fallback
 
 NODE_MODELS = {"record": Record, "resource": Resource, "topic": Topic, "wiki": WikiPage}
 
 
 def valid_evidence(session, evidence: list[dict]) -> bool:
     """建议必须仍指向当前、未归档来源，并且逐字引用可以核对。"""
-    if not evidence:
+    identifiers = {item.get("source_id") for item in evidence}
+    if not identifiers or active_source_ids(session, identifiers) != identifiers:
         return False
     for item in evidence:
-        source = session.get(Source, item.get("source_id"))
-        record = session.get(Record, source.record_id) if source else None
-        if not record or record.archived or source.version != record.version:
-            return False
+        source = session.get(Source, item["source_id"])
         if item.get("quote") and not contains_quote(source.text, item["quote"]):
             return False
     return True
 
 
-def citation_rows(session, *, record_ids=None, wiki_id=None, limit=None):
+def citation_rows(session, *, record_ids=None, wiki_id=None):
     """在数据库内展开 Wiki 引用 JSON，避免为了查邻居读取全部页面。"""
     settings = get_settings()
-    if session.get_bind().dialect.name == "postgresql":
-        values = func.jsonb_array_elements_text(cast(WikiPage.source_ids, JSONB)).table_valued("value")
-    else:
-        values = func.json_each(WikiPage.source_ids).table_valued("value")
-    query = select(WikiPage, Source).select_from(WikiPage).join(values, true()).join(
-        Source, Source.id == values.c.value)
+    query = wiki_citations(session)
     if record_ids is not None:
         query = query.where(Source.record_id.in_(record_ids))
     if wiki_id:
         query = query.where(WikiPage.id == wiki_id)
-    return list(session.execute(query.order_by(WikiPage.updated_at.desc(), Source.id).limit(
-        limit or settings.graph_max_edges + 1)))
+    query = query.join(Record, Record.id == Source.record_id).where(
+        *active_record_filters(), source_in_version(Record.version),
+    )
+    limit = settings.graph_max_edges
+    query = query.order_by(WikiPage.updated_at.desc(), WikiPage.id, Source.id)
+    collected, eligible, offset = [], {}, 0
+    # 先过滤失效章节，再按有效引用数量截断；旧引用密集时也能找到后续有效结果。
+    while len(collected) <= limit:
+        rows = list(session.execute(query.limit(limit + 1).offset(offset)))
+        unseen = {page.id: page for page, _ in rows if page.id not in eligible}
+        active = active_source_ids(session, {sid for page in unseen.values() for sid in page.source_ids})
+        eligible.update({page.id: current_page_source_ids(page, active) for page in unseen.values()})
+        collected.extend((page, source) for page, source in rows if source.id in eligible[page.id])
+        if len(rows) <= limit:
+            break
+        offset += len(rows)
+    return collected[:limit], len(collected) > limit
 
 
 def active_record_filters(include_archived=False, since=None, until=None):
-    filters = [] if include_archived else [Record.archived.is_(False)]
+    filters = [Record.deleted_at.is_(None)]
+    if not include_archived:
+        filters.append(Record.archived.is_(False))
     if since:
         filters.append(Record.created_at >= since)
     if until:
@@ -74,22 +92,37 @@ def node_data(session, node_id: str, include_archived=False, *, since=None, unti
     except (ValueError, KeyError):
         raise AppError("图谱节点类型无效。") from None
     item = session.get(model, identifier)
-    if not item or kind == "record" and item.archived and not include_archived:
+    if not item or kind == "record" and (item.deleted_at or item.archived and not include_archived):
         return None
     if kind == "resource":
-        referenced = session.scalar(select(CaptureInput.id).join(Record).where(
+        references = select(CaptureInput.id).join(Record).where(
             CaptureInput.resource_id == identifier, CaptureInput.version == Record.version,
             CaptureInput.included.is_(True), CaptureInput.origin != "notes",
-            *active_record_filters(include_archived, since, until)).limit(1))
-        if not referenced:
+            *active_record_filters(include_archived, since, until))
+        if not session.scalar(references.limit(1)):
             return None
+        metadata = session.scalars(select(CapturePart.metadata_json).where(
+            CapturePart.input_id.in_(references),
+        ).order_by(CapturePart.fetched_at.desc().nulls_last(), CapturePart.id).limit(12))
+        title = next((label for part in metadata if (label := clean_label(part.get("title")))), "")
+        label = title or clean_label(item.label) or resource_fallback(item.url, item.kind)
     if kind == "topic":
         referenced = session.scalar(select(RecordTopic.id).join(Record).where(
             RecordTopic.topic_id == identifier, RecordTopic.version == Record.version,
-            RecordTopic.feedback != "ignored", *active_record_filters(include_archived, since, until)).limit(1))
+            RecordTopic.feedback != "ignored", RecordTopic.active.is_(True), *active_record_filters(include_archived, since, until)).limit(1))
         if not referenced:
             return None
-    label = item.title if kind in ("record", "wiki") else item.label if kind == "resource" else item.name
+    if kind == "record":
+        topics = session.scalar(select(Analysis.topics).where(
+            Analysis.record_id == identifier, Analysis.version == item.version,
+        ).order_by(Analysis.created_at.desc(), Analysis.id).limit(1)) or []
+        title = clean_label(item.title, shorten=False)
+        topic = next((label for name in topics if (label := clean_label(name))), "")
+        label = (topic if not title or len(title) > GRAPH_LABEL_LENGTH else title) or clean_label(item.title) or "收藏记录"
+    elif kind == "topic":
+        label = clean_label(item.name) or "整理主题"
+    elif kind == "wiki":
+        label = clean_label(item.title) or "知识页面"
     href = f"/records/{identifier}" if kind == "record" else f"/wiki/{identifier}" if kind == "wiki" else ""
     return {"id": node_id, "kind": kind, "label": label, "href": href}
 
@@ -129,7 +162,7 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
 
     def topic_edge(link, record_id, source_node):
         evidence = [{"source_id": sid} for sid in link.source_ids]
-        if link.scope != "record" and not valid_evidence(session, evidence):
+        if (evidence or link.scope != "record") and not valid_evidence(session, evidence):
             return None
         if link.feedback == "ignored":
             return None
@@ -138,6 +171,7 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                     explanation="来自该收藏的主题整理；资源主题仅使用该来源的支持片段。")
 
     def neighbors(node_id):
+        nonlocal truncated
         kind, identifier = node_id.split(":", 1)
         output = []
         if kind == "record":
@@ -151,15 +185,18 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                                    reference=item.id, explanation="系统事实：这次收藏包含该内容资源。"))
             for (link,) in rows(select(RecordTopic).where(
                 RecordTopic.record_id == identifier, RecordTopic.version == record.version,
-                RecordTopic.scope == "record")):
+                RecordTopic.scope == "record", RecordTopic.active.is_(True))):
                 value = topic_edge(link, identifier, node_id)
                 if value:
                     output.append(value)
-            for page, source in citation_rows(session, record_ids=[identifier]):
-                if source.version == record.version:
-                    output.append(edge(node_id, "wiki:" + page.id, "citation", "Wiki 引用",
-                                       evidence=[{"source_id": source.id}],
-                                       explanation="系统事实：Wiki 引用了这次收藏的当前来源。"))
+            citations, overflow = citation_rows(session, record_ids=[identifier])
+            truncated |= overflow
+            grouped = {}
+            for page, source in citations:
+                grouped.setdefault(page.id, []).append({"source_id": source.id})
+            for page_id, evidence in grouped.items():
+                output.append(edge(node_id, "wiki:" + page_id, "citation", "Wiki 引用", evidence=evidence,
+                                   explanation="系统事实：Wiki 引用了这次收藏的当前来源。"))
             for (relation,) in rows(select(Relation).where(
                 or_(Relation.record_id == identifier, Relation.target_id == identifier),
                 Relation.feedback != "ignored").order_by(Relation.created_at.desc()), edge_cap):
@@ -186,13 +223,13 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                 previous = record
             for (link,) in rows(select(RecordTopic).join(CaptureInput, CaptureInput.id == RecordTopic.scope).join(
                 Record, Record.id == RecordTopic.record_id).where(
-                CaptureInput.resource_id == identifier, RecordTopic.version == Record.version, *filters)):
+                CaptureInput.resource_id == identifier, RecordTopic.version == Record.version, RecordTopic.active.is_(True), *filters)):
                 value = topic_edge(link, link.record_id, node_id)
                 if value:
                     output.append(value)
         elif kind == "topic":
             for (link,) in rows(select(RecordTopic).join(Record).where(
-                RecordTopic.topic_id == identifier, RecordTopic.version == Record.version, *filters)):
+                RecordTopic.topic_id == identifier, RecordTopic.version == Record.version, RecordTopic.active.is_(True), *filters)):
                 source_node = "record:" + link.record_id
                 if link.scope != "record":
                     item = session.get(CaptureInput, link.scope)
@@ -203,11 +240,15 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                 if value:
                     output.append(value)
         else:
-            for _, source in citation_rows(session, wiki_id=identifier):
-                record = session.get(Record, source.record_id)
-                if record_allowed(record) and source.version == record.version:
-                    output.append(edge("record:" + record.id, node_id, "citation", "Wiki 引用",
-                                       evidence=[{"source_id": source.id}]))
+            citations, overflow = citation_rows(session, wiki_id=identifier)
+            truncated |= overflow
+            grouped = {}
+            for _, source in citations:
+                if record_allowed(session.get(Record, source.record_id)):
+                    grouped.setdefault(source.record_id, []).append({"source_id": source.id})
+            for record_id, evidence in grouped.items():
+                output.append(edge("record:" + record_id, node_id, "citation", "Wiki 引用", evidence=evidence,
+                                   explanation="系统事实：Wiki 引用了这次收藏的当前来源。"))
         return output
 
     if focus:
@@ -219,7 +260,19 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
         per_kind = max(1, cap // 8)
         for kind, model in NODE_MODELS.items():
             column = model.title if kind in ("record", "wiki") else model.label if kind == "resource" else model.name
-            query = select(model.id).where(column.contains(q.strip(), autoescape=True))
+            search = column.contains(q.strip(), autoescape=True)
+            if kind == "record":
+                topics = select(cast(Analysis.topics, Text)).where(
+                    Analysis.record_id == Record.id, Analysis.version == Record.version,
+                ).order_by(Analysis.created_at.desc(), Analysis.id).limit(1).scalar_subquery()
+                search = or_(search, topics.contains(q.strip(), autoescape=True))
+            elif kind == "resource":
+                search = or_(search, select(CaptureInput.id).join(Record).join(CapturePart).where(
+                    CaptureInput.resource_id == Resource.id, CaptureInput.version == Record.version,
+                    CaptureInput.included.is_(True), *filters,
+                    CapturePart.metadata_json["title"].as_string().contains(q.strip(), autoescape=True),
+                ).exists())
+            query = select(model.id).where(search)
             if kind == "record":
                 query = query.where(*filters)
             seeds.extend(kind + ":" + identifier for (identifier,) in rows(query.order_by(model.id), per_kind))
@@ -298,7 +351,7 @@ def node_detail(session, node_id: str, include_archived=False):
             CaptureInput.included.is_(True), CaptureInput.origin != "notes")))
         ids = {item.id for item in inputs}
         source = session.scalar(select(Source).join(Record).where(
-            Source.input_id.in_(ids), Source.version == Record.version).order_by(
+            input_in_version(Record.version).in_(ids), source_in_version(Record.version)).order_by(
                 Record.created_at.desc(), Source.ordinal, Source.id).limit(1))
         if source and source.text.strip():
             detail.update(summary=source.text[:get_settings().relation_summary_chars], summary_label="原文摘录")
@@ -329,7 +382,7 @@ def node_detail(session, node_id: str, include_archived=False):
         detail.update(detail_media(session, record, row))
     elif kind == "wiki":
         page = session.get(WikiPage, identifier)
-        detail["content"] = page.generated
+        detail["content"] = current_page_content(session, page, active_source_ids(session, page.source_ids))
     return detail
 
 

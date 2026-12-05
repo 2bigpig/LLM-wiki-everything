@@ -1,5 +1,5 @@
 import { useEffect, useRef, Fragment } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import {
   useLiveValue,
   useUpdateEffect,
@@ -13,9 +13,11 @@ import {
   api,
   date,
   kindLabels,
+  knowledgeChangeLabels,
   locationLabel,
   post,
   relationLabels,
+  requiresReanalysis,
   type MediaPreview,
   type RecordDetail,
   type RecordItem,
@@ -28,10 +30,15 @@ import StatusBadge from '../../components/StatusBadge'
 import MarkdownContent from '../../components/MarkdownContent'
 import RecordEditDialog from './RecordEditDialog'
 import CaptureParts from './CaptureParts'
+import { RemoveCapture } from './TrashActions'
 export default function RecordView() {
   const { invalidate, notify, refreshVersion } = useAppState()
 
   const route = usePageLocation()
+  const fromCollection: unknown = useLocation().state?.collectionSearch
+  const collectionSearch = typeof fromCollection === 'string' && fromCollection.startsWith('?')
+    ? fromCollection
+    : ''
   const router = useAppNavigate()
   const record = useLiveValue<RecordDetail | null>(null)
   const error = useLiveValue('')
@@ -59,7 +66,9 @@ export default function RecordView() {
   const analysis = () =>
     record.current?.analyses.find((a) => a.id === analysisId.current) ||
     record.current?.analyses[0]
-  const currentRun = () => record.current?.runs[0]
+  const currentRun = () => record.current?.runs.find((run) =>
+    run.version === (record.current?.content_version ?? record.current?.version),
+  )
   const attachment = () =>
     record.current?.attachments.find((a) => a.id === selectedAttachment.current)
   const mediaItems = () => {
@@ -123,7 +132,7 @@ export default function RecordView() {
   const visibleSources = () =>
     record.current?.sources.filter(
       (s) =>
-        s.version === record.current?.version || s.id === highlighted.current,
+        !s.stale || s.id === highlighted.current,
     ) || []
   async function load() {
     try {
@@ -182,10 +191,20 @@ export default function RecordView() {
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
   async function action(name: string) {
-    if (!record.current) return
+    if (!record.current || busy.current) return
+    const run = currentRun()
+    if (name === 'reanalyze' && requiresReanalysis(run)) {
+      const message = run?.error_code === 'model_output_truncated'
+        ? '已拆分输入或调整默认模型输出上限？重新分析会发起新请求，可能产生费用。'
+        : '已核对厂商用量？重新分析会发起新的模型请求，可能产生费用。'
+      if (!window.confirm(message)) return
+    }
     busy.current = true
     try {
-      await post('/records/' + record.current.id + '/' + name)
+      const endpoint = '/records/' + record.current.id + '/' + name
+      await post(name === 'archive' ? endpoint + '?archived=' + !record.current.archived : endpoint, name === 'update-knowledge'
+        ? { content_version: record.current.content_version, original_version: record.current.original_version }
+        : undefined)
       invalidate()
       await load()
       notify(
@@ -288,6 +307,7 @@ export default function RecordView() {
   const viewAnalysis = analysis()
   const viewTab = tab.current
   const viewCurrentRun = currentRun()
+  const viewRequiresReanalysis = requiresReanalysis(viewCurrentRun)
   const viewAnalysisId = analysisId.current
   const viewSelectedAttachment = selectedAttachment.current
   const viewAttachment = attachment()
@@ -296,7 +316,8 @@ export default function RecordView() {
   const viewEditing = editing.current
   return (
     <>
-      <Link to="/" className="back-link">
+      <Link to={{ pathname: '/', search: collectionSearch }} className="back-link"
+        state={{ restoreCollection: typeof fromCollection === 'string' }}>
         <Icon name="back" size={16} />
         返回收藏
       </Link>
@@ -330,7 +351,7 @@ export default function RecordView() {
                   {kindLabels[viewRecord.kind]}
                 </span>
                 <span>
-                  {date(viewRecord.created_at)} · 原件 v{viewRecord.version}
+                  {date(viewRecord.created_at)} · 原件 v{viewRecord.original_version ?? viewRecord.content_version}
                 </span>
                 {viewRecord.archived ? (
                   <span className="topic">已归档</span>
@@ -358,6 +379,29 @@ export default function RecordView() {
               编辑记录
             </button>
           </div>
+          {(viewRecord.knowledge_update_required || viewRecord.knowledge_reuse) && !viewRecord.archived ? (
+            <div className="notice" role="status">
+              <p>{viewRecord.knowledge_update_required
+                ? '知识待更新 · ' + viewRecord.knowledge_changes.map((key) => knowledgeChangeLabels[key] ?? key).join('、')
+                : `已保存原件修订 · 沿用 v${viewRecord.knowledge_original_version ?? viewRecord.content_version} 的整理`}</p>
+              {Object.keys(viewRecord.knowledge_diff ?? {}).length > 0 && (
+                <details>
+                  <summary>查看本次修改</summary>
+                  {Object.entries(viewRecord.knowledge_diff ?? {}).map(([field, change]) => (
+                    <p key={field} className="knowledge-change">
+                      <strong>{knowledgeChangeLabels[field] ?? field}</strong>
+                      <span>修改前　{change.before || '空白'}</span>
+                      <span>修改后　{change.after || '空白'}</span>
+                    </p>
+                  ))}
+                </details>
+              )}
+              <button type="button" className={viewRecord.knowledge_update_required ? 'button primary' : 'button'} disabled={viewBusy}
+                onClick={() => { void action('update-knowledge') }}>
+                更新相关知识
+              </button>
+            </div>
+          ) : null}
           <div className="detail-layout">
             <section>
               {viewActivePreview ? (
@@ -515,7 +559,7 @@ export default function RecordView() {
                   <summary>
                     <strong>本次收藏的来源</strong>
                     <span className="subtle">
-                      {viewRecord.inputs.length} 项 · 原件 v{viewRecord.version}
+                      {viewRecord.inputs.length} 项 · 原件 v{viewRecord.knowledge_original_version ?? viewRecord.content_version}
                     </span>
                   </summary>
                   {(viewRecord.inputs ?? []).map((item) => (
@@ -634,7 +678,7 @@ export default function RecordView() {
                   ))}
                 </div>
               ) : null}
-              <div className="content-tabs">
+              <div className="content-tabs" role="group" aria-label="收藏详情视图">
                 {[
                   { id: 'analysis', label: '分析整理' },
                   { id: 'original', label: '原始内容' },
@@ -642,6 +686,7 @@ export default function RecordView() {
                 ].map((item) => (
                   <button
                     key={item.id}
+                    aria-pressed={viewTab === item.id}
                     className={classes('', { selected: viewTab === item.id })}
                     onClick={() => {
                       tab.current = item.id
@@ -684,15 +729,15 @@ export default function RecordView() {
                             <option value="">最新分析</option>
                             {(viewRecord.analyses ?? []).map((item) => (
                               <option key={item.id} value={item.id}>
-                                原件 v{item.version} · {date(item.created_at)}
+                                原件 v{item.original_version ?? item.version} · {date(item.created_at)}
                               </option>
                             ))}
                           </select>
                         ) : null}
                       </div>
-                      {viewAnalysis.version !== viewRecord.version ? (
+                      {(viewRecord.knowledge_reuse || viewAnalysis.version !== viewRecord.content_version) ? (
                         <p className="notice">
-                          这是原件第 {viewAnalysis.version}{' '}
+                          这是原件第 {viewAnalysis.original_version ?? viewAnalysis.version}{' '}
                           版的分析，当前原件已更新。
                         </p>
                       ) : null}
@@ -754,12 +799,21 @@ export default function RecordView() {
                   ) : (
                     <div className="empty-state">
                       <Icon name="wiki" size={34} />
-                      <h2>内容已留下，知识正在生长</h2>
+                      <h2>{viewRecord.archived ? '收藏已归档' :
+                        viewRecord.status === 'cancelled' ? '整理已停止' :
+                        viewRecord.status === 'stopping' ? '正在停止后续步骤' :
+                        viewRecord.knowledge_update_required ? '原件已保存' : '整理进度'}</h2>
                       <p>
-                        {viewCurrentRun?.error ||
+                        {viewRecord.archived ? '恢复归档后可以继续整理。' :
+                          viewRecord.status === 'cancelled' ? (viewRequiresReanalysis
+                            ? '上次请求结果待核对。请在设置与用量查看记录后决定是否重新分析。'
+                            : '你可以手动继续处理。') :
+                          viewRecord.status === 'stopping' ? '当前步骤结束后将停止整理。' :
+                          viewRecord.knowledge_update_required ? '确认更新后会整理本次修改。' :
+                          viewCurrentRun?.error ||
                           '后台将读取资料、分析重点，并查找相关的旧内容。'}
                       </p>
-                      {viewRecord.status === 'waiting_configuration' ? (
+                      {viewRecord.archived ? null : viewRecord.status === 'waiting_configuration' ? (
                         <Link to="/settings" className="button primary">
                           配置整理服务
                         </Link>
@@ -770,10 +824,10 @@ export default function RecordView() {
                           className="button"
                           disabled={viewBusy}
                           onClick={() => {
-                            action('retry')
+                            action(viewRequiresReanalysis ? 'reanalyze' : 'retry')
                           }}
                         >
-                          继续处理
+                          {viewRequiresReanalysis ? '重新分析' : '继续处理'}
                         </button>
                       ) : null}
                     </div>
@@ -784,14 +838,20 @@ export default function RecordView() {
                 <div className="paper reading-paper">
                   <div className="section-title">
                     <h2>原始记录</h2>
-                    <span className="subtle">v{viewRecord.version}</span>
+                    <span className="subtle">v{viewRecord.original_version ?? viewRecord.content_version}</span>
                   </div>
                   {viewRecord.content ? (
                     <p className="original-text">{viewRecord.content}</p>
                   ) : null}
+                  {viewRecord.private_notes ? (
+                    <div>
+                      <h3>私人备注</h3>
+                      <p>{viewRecord.private_notes}</p>
+                    </div>
+                  ) : null}
                   {viewRecord.notes ? (
                     <div className="personal-note">
-                      <span className="eyebrow">为什么收藏 · 个人备注</span>
+                      <span className="eyebrow">整理说明</span>
                       <p>{viewRecord.notes}</p>
                     </div>
                   ) : null}
@@ -869,7 +929,7 @@ export default function RecordView() {
                         </span>
                         {source.stale ? (
                           <span className="warning-text">
-                            历史原件 v{source.version}
+                            历史原件 v{source.original_version ?? source.version}
                           </span>
                         ) : null}
                         {source.locator.start !== undefined ? (
@@ -894,7 +954,8 @@ export default function RecordView() {
                   <p className="subtle">
                     每一条联系都有具体理由和两侧依据。你的纠正会被保留。
                   </p>
-                  {!viewRecord.relations.length ? (
+                  {viewRecord.coverage.relation_note && <p className="notice" role="status">{viewRecord.coverage.relation_note}</p>}
+                  {!viewRecord.relations.length && !viewRecord.coverage.relation_note ? (
                     <div className="empty-state">
                       <Icon name="branch" size={32} />
                       <p>
@@ -1100,11 +1161,11 @@ export default function RecordView() {
                   stage={viewCurrentRun?.stage}
                   status={viewRecord.status}
                 />
-                {viewCurrentRun?.error ? (
+                {viewCurrentRun?.error && !['cancelled', 'stopping'].includes(viewRecord.status) ? (
                   <p className="notice">{viewCurrentRun.error}</p>
                 ) : null}
                 <div className="stack-actions">
-                  {!['queued', 'running', 'waiting_schedule'].includes(
+                  {!['queued', 'running', 'waiting_schedule', 'pending_update', 'stopping'].includes(
                     viewRecord.status,
                   ) && !viewRecord.archived ? (
                     <button
@@ -1112,19 +1173,19 @@ export default function RecordView() {
                       disabled={viewBusy}
                       onClick={() => {
                         action(
-                          viewRecord.status === 'completed'
+                          viewRecord.status === 'completed' || viewRequiresReanalysis
                             ? 'reanalyze'
                             : 'retry',
                         )
                       }}
                     >
-                      {viewRecord.status === 'completed'
+                      {viewRecord.status === 'completed' || viewRequiresReanalysis
                         ? '重新分析'
                         : '继续处理'}
                     </button>
                   ) : null}
                   {!viewRecord.archived &&
-                  !['queued', 'running', 'waiting_schedule'].includes(
+                  !['queued', 'running', 'waiting_schedule', 'pending_update', 'stopping'].includes(
                     viewRecord.status,
                   ) ? (
                     <button
@@ -1146,6 +1207,7 @@ export default function RecordView() {
                   >
                     {viewRecord.archived ? '恢复归档' : '归档这条记录'}
                   </button>
+                  <RemoveCapture id={viewRecord.id} />
                 </div>
               </div>
               {viewRecord.coverage.details?.length ? (
@@ -1168,17 +1230,16 @@ export default function RecordView() {
                     <Icon name="wiki" size={18} />
                     <span>
                       {page.title}
-                      <small>版本 {page.version}</small>
+                      <small>版本 {page.version}{page.affected ? ' · 引用受影响' : ''}</small>
                     </span>
                     <Icon name="arrow" size={14} />
                   </Link>
                 ))}
-                {!viewRecord.pages.length ? (
+                {(viewRecord.coverage.wiki_note || !viewRecord.pages.length) && (
                   <p className="side-empty">
-                    {viewRecord.coverage.wiki_note ||
-                      '适合沉淀的知识会进入 Wiki，并保留来源。'}
+                    {viewRecord.coverage.wiki_note || '适合沉淀的知识会进入 Wiki，并保留来源。'}
                   </p>
-                ) : null}
+                )}
               </div>
             </aside>
           </div>

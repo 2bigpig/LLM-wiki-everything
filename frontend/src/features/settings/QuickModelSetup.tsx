@@ -424,6 +424,15 @@ export default function QuickModelSetup(
                     ? ' · JSON 测试' + (viewCurrentProbe.succeeded ? '通过' : '未通过')
                     : ''}
                 </p>
+                {viewCurrent.capabilities && (
+                  <p className="subtle">
+                    最大输入 {viewCurrent.capabilities.limits.input?.toLocaleString() ?? '未确认'}
+                    {' · '}当前输出上限 {viewCurrent.max_output_tokens.toLocaleString()}
+                    {viewCurrent.capabilities.limits.context && (
+                      <> · 上下文 {viewCurrent.capabilities.limits.context.toLocaleString()}</>
+                    )}
+                  </p>
+                )}
               </div>
             )}
             <div className="model-select-row">

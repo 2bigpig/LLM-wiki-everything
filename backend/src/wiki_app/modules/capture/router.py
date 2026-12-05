@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, Header, Request, UploadFile
+from fastapi import APIRouter, File, Form, Header, Request, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -25,7 +25,20 @@ ClientKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=80)
 
 
 def capture_out(session, record):
+    if record.deleted_at:
+        raise AppError("该次收藏已移入回收站。", "deleted", 410)
     return {**record_out(record), "history_matches": history_matches(session, record)}
+
+
+@router.get("/captures/receipt")
+def capture_receipt(response: Response, idempotency_key: ClientKey = None):
+    """只查询已经提交的收藏；空结果可能是请求尚未到达或原请求仍在进行。"""
+    if not idempotency_key:
+        raise AppError("缺少录入提交编号。")
+    response.headers["Cache-Control"] = "no-store"
+    with db.SessionLocal() as session:
+        record_id = session.scalar(select(Record.id).where(Record.client_key == idempotency_key, Record.deleted_at.is_(None)))
+    return {"id": record_id}
 
 
 @router.post("/captures/recognize")
@@ -86,6 +99,8 @@ async def receive_capture(files, *, text="", title="", notes="", purpose="auto",
                 record = create_capture(session, text=text, title=title, notes=notes, purpose=purpose,
                                         files=saved, excluded=excluded, client_key=idempotency_key)
                 result = capture_out(session, record)
+                # 另一请求可能在读完附件后、事务开始前提交了同一个键。
+                unused_uploads = bool(saved and saved[0].record_id is None)
         except IntegrityError:
             # 同一幂等键的竞争事务已经提交时，只移除本次临时文件并返回原结果。
             if not idempotency_key:
@@ -95,6 +110,8 @@ async def receive_capture(files, *, text="", title="", notes="", purpose="auto",
                 if not existing:
                     raise
                 result = capture_out(session, existing)
+            unused_uploads = True
+        if unused_uploads:
             for path in written:
                 path.unlink(missing_ok=True)
         return result

@@ -237,7 +237,7 @@ export default function GraphInspector(
                   )}
                   {viewTargetRecord ? (
                     <Link to={viewTargetRecord} className="text-link">
-                      {props.node.kind === 'wiki' ? '打开 Wiki' : '打开收藏'}
+                      {props.node.kind === 'wiki' ? '打开 Wiki' : props.detail.record?.knowledge_update_required ? '打开收藏并更新知识' : '打开收藏'}
                       <Icon name="arrow" size={14} />
                     </Link>
                   ) : null}
