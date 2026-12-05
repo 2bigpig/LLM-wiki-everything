@@ -3,11 +3,13 @@ import { useLiveValue, afterPaint, classes } from '../../reactSupport'
 import type { TokenActivityData, TokenActivityValue } from '../../api'
 import TokenBars from './TokenBars'
 import './TokenActivity.css'
-export default function TokenActivity(
-  props: { data: TokenActivityData | null; error?: string } & {
-    onRetry: () => void
-  },
-) {
+export default function TokenActivity(props: {
+  data: TokenActivityData | null
+  error?: string
+  refreshing: boolean
+  updatedAt: Date | null
+  onRetry: () => void
+}) {
   type Mode = 'day' | 'week' | 'month' | 'cumulative'
   type Cell = TokenActivityValue & {
     date: string
@@ -70,21 +72,20 @@ export default function TokenActivity(
     }
     return days
   }, [props.data, viewMode])
-  const maximum = viewCells.reduce(
-    (value, cell) =>
-      cell.available ? Math.max(value, cell.used_tokens) : value,
-    0,
-  )
+  const levels = useMemo(() => {
+    // 按有用量日期的数值排序，避免单日尖峰把其他活动都压进最浅一档。
+    const amounts = [...new Set(viewCells
+      .filter(cell => cell.available && cell.used_tokens > 0)
+      .map(cell => cell.used_tokens))].sort((a, b) => a - b)
+    const last = amounts.length - 1
+    return new Map(amounts.map((amount, index) =>
+      [amount, last > 0 ? 1 + Math.round(index * 3 / last) : 4]))
+  }, [viewCells])
   const active = () => viewCells[selected.current]
   const firstAvailable = () => viewCells.findIndex((cell) => cell.available)
   const lastAvailable = () =>
     viewCells.reduce((last, cell, index) => (cell.available ? index : last), -1)
   const hasUsage = () => props.data?.days.some((day) => day.used_tokens > 0)
-  function level(value: number) {
-    return value > 0 && maximum > 0
-      ? Math.max(1, Math.ceil((value / maximum) * 4))
-      : 0
-  }
   function describe(cell: Cell) {
     const period = (mode.current === 'cumulative' ? '截至 ' : '') + formatDate(cell.date)
     return `${period} · ${mode.current === 'cumulative' ? '累计 ' : ''}${cell.used_tokens.toLocaleString()} Tokens · 实际 ${cell.actual_tokens.toLocaleString()} · 预留／待确认 ${cell.estimated_tokens.toLocaleString()} · ${cell.call_count.toLocaleString()} 次调用`
@@ -145,11 +146,20 @@ export default function TokenActivity(
   const viewMonths = months()
   const viewHasUsage = hasUsage()
   const viewActive = active()
+  const latestUsage = props.data?.days.filter(day => day.used_tokens > 0).at(-1)
+  const updatedTime = props.updatedAt?.toLocaleTimeString('zh-CN', {
+    timeZone: props.data?.timezone,
+    hour12: false,
+  })
   return (
     <>
       <section className="token-activity" aria-label="Token 活动">
         <div className="activity-heading">
-          <h3 id={id}>Token 活动</h3>
+          <div>
+            <h3 id={id}>Token 活动</h3>
+            {props.refreshing ? <small className="subtle">正在刷新…</small> : updatedTime
+              ? <small className="subtle">已刷新 {updatedTime}</small> : null}
+          </div>
           <div
             className="activity-tabs"
             role="group"
@@ -169,12 +179,18 @@ export default function TokenActivity(
             ))}
           </div>
         </div>
+        {latestUsage && latestUsage.date < (props.data?.today ?? '') && (
+          <p className="activity-loading">
+            今日暂无用量 · 最近 {formatDate(latestUsage.date)} · {latestUsage.used_tokens.toLocaleString()} Tokens
+          </p>
+        )}
         {props.error ? (
           <p className="activity-error" role="status">
             {props.error}{' '}
             <button
               type="button"
               className="text-link"
+              disabled={props.refreshing}
               onClick={() => {
                 props.onRetry()
               }}
@@ -215,7 +231,7 @@ export default function TokenActivity(
                           selected: viewSelected === index,
                           future: !cell.available,
                         })}
-                        data-level={level(cell.used_tokens)}
+                        data-level={levels.get(cell.used_tokens) ?? 0}
                         data-index={index}
                         disabled={!cell.available}
                         tabIndex={viewSelected === index ? 0 : -1}

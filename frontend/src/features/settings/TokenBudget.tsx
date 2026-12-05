@@ -22,6 +22,8 @@ export default function TokenBudget({ onUsage }: { onUsage: (usage: Usage) => vo
   const approvalDay = useLiveValue('')
   const activity = useLiveValue<TokenActivityData | null>(null)
   const activityError = useLiveValue('')
+  const activityRefreshing = useLiveValue(false)
+  const activityUpdatedAt = useLiveValue<Date | null>(null)
   const [stagePeriod, setStagePeriod] = useState<(typeof stagePeriods)[number]>('day')
   const percent = () =>
     usage.current
@@ -34,11 +36,14 @@ export default function TokenBudget({ onUsage }: { onUsage: (usage: Usage) => vo
   const requestId = useRef('')
   async function load() {
     const generation = ++loadGeneration.current
+    activityRefreshing.current = true
     const results = await Promise.allSettled([
       api<Usage>('/usage'),
       api<TokenActivityData>('/usage/activity'),
     ])
-    if (!alive.current || generation !== loadGeneration.current || busy.current) return
+    if (!alive.current || generation !== loadGeneration.current) return
+    activityRefreshing.current = false
+    if (busy.current) return
     if (results[0].status === 'fulfilled') {
       usage.current = results[0].value
       onUsage(results[0].value)
@@ -49,9 +54,10 @@ export default function TokenBudget({ onUsage }: { onUsage: (usage: Usage) => vo
       Array.isArray(results[1].value.days)
     ) {
       activity.current = results[1].value
+      activityUpdatedAt.current = new Date()
       activityError.current = ''
     } else
-      activityError.current = 'Token 活动暂未读取，请确认后端已更新并重启。'
+      activityError.current = 'Token 活动暂未读取。'
   }
   async function approve() {
     if (busy.current || !usage.current || !confirmed.current) return
@@ -104,7 +110,7 @@ export default function TokenBudget({ onUsage }: { onUsage: (usage: Usage) => vo
     alive.current = true
     void load()
     timer.current = setInterval(() => {
-      if (!document.hidden && !busy.current) void load()
+      if (!document.hidden && !busy.current && !activityRefreshing.current) void load()
     }, 10000)
     return () => {
       alive.current = false
@@ -128,7 +134,7 @@ export default function TokenBudget({ onUsage }: { onUsage: (usage: Usage) => vo
     <section id="token-budget" className="token-budget" aria-label="Token 额度与统计">
       <div className="section-title usage-heading">
         <div><h2>模型用量</h2><p className="subtle">按请求发起时间统计 · {viewUsage?.daily?.timezone ?? 'Asia/Shanghai'}</p></div>
-        <button className="button small" disabled={viewBusy} onClick={() => void load()}>刷新用量</button>
+        <button className="button small" disabled={viewBusy || activityRefreshing.current} onClick={() => void load()}>刷新用量</button>
       </div>
       {viewError ? (
         <div className="error-panel" role="alert">
@@ -146,7 +152,8 @@ export default function TokenBudget({ onUsage }: { onUsage: (usage: Usage) => vo
               ))}
             </dl>
           )}
-          <TokenActivity data={viewActivity} error={viewActivityError} onRetry={load} />
+          <TokenActivity data={viewActivity} error={viewActivityError} onRetry={load}
+            refreshing={activityRefreshing.current} updatedAt={activityUpdatedAt.current} />
         </div>
         <div className="usage-side">
           <section className="paper stage-usage" aria-labelledby="stage-usage-heading">
