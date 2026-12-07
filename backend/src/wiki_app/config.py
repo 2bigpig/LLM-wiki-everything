@@ -248,9 +248,7 @@ class Logging(Section):
 
 class Tools(Section):
     ffmpeg_download_url: str
-    ocr_download_base_url: str
     model_download_timeout_seconds: Seconds
-    model_download_workers: Positive
     ffmpeg_download_timeout_seconds: Positive
 
 

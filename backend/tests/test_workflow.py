@@ -204,8 +204,11 @@ def test_graph_label_simplification_and_topic_changes_keep_record_identity(clien
     saved = client.post("/api/records", json={"title": title, "content": "示例说明如何验证排序结果。"}).json()
     identifier = saved["id"]
     path = "/api/records/" + identifier
-    graph.execute_run(client.get(path).json()["runs"][0]["id"], InMemorySaver())
     node_id = "record:" + identifier
+    before_analysis = client.get("/api/graph/nodes/record/" + identifier).json()
+    assert before_analysis["node"]["label"] == "示例说明如何验证排序结果"
+
+    graph.execute_run(client.get(path).json()["runs"][0]["id"], InMemorySaver())
     state = client.get("/api/graph", params={"focus": node_id}).json()
     assert any(node["id"] == node_id and node["label"] == "旧排序主题" for node in state["nodes"])
     assert client.get(path).json()["title"] == title
@@ -216,6 +219,20 @@ def test_graph_label_simplification_and_topic_changes_keep_record_identity(clien
     assert any(node["id"] == node_id and node["label"] == "Rerank" for node in state["nodes"])
     assert all(node["label"] != "旧排序主题" for node in state["nodes"])
     assert not client.get("/api/graph", params={"q": "旧排序主题"}).json()["nodes"]
+
+
+def test_graph_keeps_distinctive_title_when_collection_has_a_topic(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    title = "混合检索实验复盘：候选召回率、重排序结果以及不同语料分块策略下的指标对比与错误案例分析"
+    saved = client.post("/api/records", json={"title": title, "content": "记录重排序实验的实际结果。"}).json()
+    path = "/api/records/" + saved["id"]
+    graph.execute_run(client.get(path).json()["runs"][0]["id"], InMemorySaver())
+
+    node_id = "record:" + saved["id"]
+    nodes = client.get("/api/graph", params={"focus": node_id}).json()["nodes"]
+    label = next(node["label"] for node in nodes if node["id"] == node_id)
+    assert label.startswith("混合检索实验复盘") and label.endswith("…"), label
+    assert client.get(path).json()["title"] == title
 
 
 def test_wiki_reuses_page_by_verified_relation_when_topic_title_changes(client, monkeypatch):

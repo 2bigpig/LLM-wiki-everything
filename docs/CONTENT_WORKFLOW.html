@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>收藏如何变成知识 · llm_wiki_everything</title>
+  <style>
+    :root {
+      --paper: #f7f6ef; --surface: #fffef9; --ink: #1b2725; --muted: #4e625d;
+      --line: #c9d4cd; --teal: #175c51; --wash: #e7f0e9;
+      --amber: #77420e; --sand: #f5ead9; --mono: "IBM Plex Mono", Consolas, monospace;
+      font-family: "Inter", "Microsoft YaHei", system-ui, sans-serif;
+      color: var(--ink); background: var(--paper); line-height: 1.65;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-padding-top: 82px; }
+    body { margin: 0; }
+    a { color: var(--teal); text-underline-offset: .22em; }
+    a:hover { color: var(--ink); }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
+    .wrap { width: min(1320px, calc(100% - 64px)); margin-inline: auto; }
+    header { background: var(--wash); border-bottom: 1px solid var(--line); padding: 45px 0 35px; }
+    .meta { margin: 0; color: var(--muted); font: .8rem/1.5 var(--mono); }
+    h1 { font-size: clamp(2rem, 5.25vw, 4.35rem); line-height: 1.08; margin: .33em 0 .28em; letter-spacing: -.045em; }
+    .intro { max-width: 66ch; margin: 0; font-size: 1.07rem; }
+    nav { position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--line); background: var(--surface); }
+    nav .wrap { display: flex; overflow-x: auto; gap: 25px; align-items: center; }
+    nav a { display: block; padding: 13px 0; flex-shrink: 0; font-size: .88rem; font-weight: 650; text-decoration: none; }
+    main { padding-block: 26px 55px; }
+    section { padding: 27px 0 33px; border-bottom: 1px solid var(--line); }
+    h2 { font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.2; margin: 0 0 .45em; }
+    h3 { font-size: 1.08rem; line-height: 1.45; margin: 0; }
+    p { margin: 0 0 .7em; }
+    .section-note { color: var(--muted); max-width: 92ch; margin-bottom: 18px; }
+    .lineage, .flow { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 24px; list-style: none; padding: 0; margin: 0; }
+    .lineage li, .flow li { position: relative; min-width: 0; }
+    .lineage li:not(:last-child)::after, .flow li:not(:last-child)::after {
+      content: "→"; position: absolute; left: 100%; width: 24px; top: .75rem;
+      text-align: center; color: var(--teal); font-weight: 700;
+    }
+    .lineage a { display: block; height: 100%; background: var(--teal); color: white; padding: 11px 12px 10px; text-decoration: none; }
+    .lineage a:hover { background: #19453e; }
+    .lineage small { display: block; color: #e2f0e8; font: .76rem/1.5 var(--mono); margin-top: 3px; overflow-wrap: anywhere; }
+    .fan { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 12px; }
+    .fan a { display: block; text-decoration: none; padding: 9px 12px; color: var(--muted); border: 1px dashed #90a9a0; }
+    .fan strong { display: block; color: var(--teal); }
+    .invariant { margin: 17px 0 0; padding: 11px 14px; background: var(--wash); border-left: 3px solid var(--teal); }
+    .flow + .flow { margin-top: 13px; }
+    .flow li { padding: 11px 12px 12px; background: var(--surface); border: 1px solid var(--line); }
+    .flow p { color: var(--muted); font-size: .89rem; margin: 6px 0 5px; }
+    details { margin: 0; }
+    summary { color: var(--teal); cursor: pointer; font-size: .82rem; font-weight: 650; }
+    details ul { margin: 7px 0 8px; padding-left: 17px; font-size: .85rem; }
+    details li { background: transparent !important; border: 0 !important; padding: 0 !important; }
+    details li::after { content: none !important; }
+    details li + li { margin-top: 4px; }
+    .refs { margin-top: 6px !important; font-size: .77rem !important; }
+    code { font-family: var(--mono); font-size: .87em; overflow-wrap: anywhere; }
+    .branches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin-top: 13px; }
+    .branch { padding: 10px 12px; border-top: 2px solid #a37b51; background: var(--sand); }
+    .branch h3, .branch summary { color: var(--amber); }
+    .branch p { font-size: .89rem; margin: 4px 0; }
+    .lanes { display: grid; gap: 11px; }
+    .lane { display: grid; grid-template-columns: 155px minmax(0, 1fr); gap: 12px; align-items: start; }
+    .lane > h3 { font-size: .93rem; padding: 9px 0; border-top: 2px solid var(--teal); }
+    .lane .flow li { padding: 8px 11px; }
+    .table-scroll { overflow: auto; margin-top: 12px; border: 1px solid var(--line); }
+    table { width: 100%; min-width: 850px; background: var(--surface); border-collapse: collapse; font-size: .84rem; }
+    td, th { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+    thead { background: var(--wash); }
+    tbody th { width: 14%; color: var(--teal); }
+    tbody tr:last-child > * { border-bottom: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px 23px; margin-bottom: 9px; color: var(--muted); font-size: .84rem; }
+    .legend span::before { content: ""; display: inline-block; margin-right: 6px; width: .75em; height: .75em; vertical-align: .01em; background: var(--teal); }
+    .legend span:nth-child(2)::before { background: transparent; border: 1px dashed var(--teal); }
+    .legend span:nth-child(3)::before { background: var(--sand); border: 1px solid #a37b51; }
+    .sources { margin: 10px 0 0; padding-left: 20px; columns: 2; column-gap: 35px; font-size: .84rem; }
+    .sources li { break-inside: avoid; margin: 4px 0; overflow-wrap: anywhere; }
+    footer { padding: 15px 0 24px; color: var(--muted); font-size: .86rem; }
+    @media (max-width: 980px) {
+      .wrap { width: calc(100% - 36px); }
+      .flow { gap: 17px; }
+      .flow li:not(:last-child)::after { width: 17px; }
+      .lane { grid-template-columns: 120px minmax(0, 1fr); }
+    }
+    @media (max-width: 700px) {
+      .wrap { width: calc(100% - 30px); }
+      header { padding: 28px 0; }
+      nav .wrap { gap: 17px; }
+      .lineage, .flow, .branches, .fan, .lane { grid-template-columns: minmax(0, 1fr); }
+      .lineage, .flow { gap: 17px; }
+      .lineage li:not(:last-child)::after, .flow li:not(:last-child)::after { content: "↓"; left: 13px; top: 100%; line-height: 17px; }
+      .sources { columns: 1; }
+    }
+    @media print {
+      header { padding: 12pt 0; }
+      body { background: white; }
+      nav { display: none; }
+      .wrap { width: 100%; }
+      main { padding: 0; }
+      .flow li, .branch, tr { break-inside: avoid; }
+      .table-scroll { overflow: visible; }
+      table { min-width: 0; font-size: 8pt; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <p class="meta">llm_wiki_everything / 2026-12-06 / 本地工作区 · a576aec</p>
+      <h1>收藏如何变成知识</h1>
+      <p class="intro">从点击保存到 Wiki、知识图谱和回顾。沿箭头看处理顺序，展开步骤查看分支和源码，或用影响矩阵快速核对一次操作会改变什么。</p>
+    </div>
+  </header>
+  <nav aria-label="流程导航">
+    <div class="wrap">
+      <a href="#overview">总览</a><a href="#capture">录入与读取</a><a href="#publish">分析与 Wiki</a>
+      <a href="#graph">知识图谱</a><a href="#review">回顾</a><a href="#crud">CRUD 影响</a><a href="#sources">源码</a>
+    </div>
+  </nav>
+  <main class="wrap">
+    <section id="overview">
+      <h2>保存成功后，各处何时可见</h2>
+      <div class="legend"><span>主处理路径</span><span>独立任务或查询投影</span><span>条件分支</span></div>
+      <ol class="lineage" style="--columns: 5">
+        <li><a href="#capture">保存收藏<small>Record · ProcessingRun</small></a></li>
+        <li><a href="#extract">读取并建索引<small>CapturePart · Source</small></a></li>
+        <li><a href="#analysis">主题和要点<small>Analysis · RecordTopic</small></a></li>
+        <li><a href="#relations">验证旧资料关联<small>Relation</small></a></li>
+        <li><a href="#wiki">综合 Wiki<small>WikiPage · WikiRevision</small></a></li>
+      </ol>
+      <div class="fan">
+        <a href="#capture"><strong>预览</strong>保存及读取后可投递独立任务。</a>
+        <a href="#graph"><strong>知识图谱</strong>收藏与资源可先出现，后续结果补齐主题、关联和引用。</a>
+        <a href="#review"><strong>回顾</strong>每日按时选卡。深层解释在主链完成后另行排队。</a>
+      </div>
+      <p class="invariant"><strong>四处共用的判断</strong>　当前证据来自未归档、未删除收藏。它可以在当前处理版本生成，也可以由 <code>RecordSourceUse</code> 把已有片段接入当前版本。搜索、Wiki、图谱和回顾据此判断证据是否有效。<span data-refs="evidence"></span></p>
+    </section>
+    <section id="capture">
+      <h2>录入、排队与原文读取</h2>
+      <p class="section-note">保存响应确认收藏与待办已提交。读取覆盖率、预览和派生结果由后台逐步写回。</p>
+      <div id="intake-flow"></div>
+      <div id="extract" style="margin-top:14px"></div>
+      <div id="extract-branches" class="branches"></div>
+    </section>
+    <section id="publish">
+      <h2>分析、关联与 Wiki 发布</h2>
+      <p class="section-note">Worker 使用以 <code>run_id</code> 为键的 LangGraph 检查点。阶段写入前会再次核对处理版本、归档和任务状态。<span data-refs="pipeline"></span></p>
+      <div id="analysis"></div>
+      <div id="llm-branches" class="branches"></div>
+      <h3 id="wiki" style="margin: 19px 0 8px">Wiki 更新过程</h3>
+      <div id="wiki-flow"></div>
+      <p class="invariant">Wiki 列表、详情与 Markdown 导出按当前证据显示正文。引用部分失效时，只展示全部引用仍有效的章节。撤下生成正文后，页面仍可保留个人笔记和历史修订。<span data-refs="wikiView,wikiApi"></span></p>
+    </section>
+    <section id="graph">
+      <h2>知识图谱怎么长出来</h2>
+      <p class="section-note"><code>GET /api/graph</code> 按请求组合收藏、资源、主题和 Wiki 四类节点。后端从焦点、搜索命中或最近收藏出发，在指定跳数及节点、边数上限内展开。<span data-refs="graph"></span></p>
+      <div id="graph-lanes" class="lanes"></div>
+      <p class="invariant">在节点详情点「以此为中心展开」，先看一跳。收藏来源、再次收藏和 AI 建议按可达关系提供展开入口。选中节点可查看完整名称，选中有证据的连线可核对引文及来源版本。<span data-refs="focusView,nodeNames"></span></p>
+      <p class="invariant">主题与关联支持纠正反馈。证据和反馈一致的重复主题边合并展示，反馈会同时更新其归属记录。标记忽略后相应边退出图谱。图谱可选显示归档节点，证据边仍按有效来源规则筛选。<span data-refs="graph,feedback"></span></p>
+    </section>
+    <section id="review">
+      <h2>每日回顾与再次关注解释</h2>
+      <div id="review-lanes" class="lanes"></div>
+    </section>
+    <section id="crud">
+      <h2>内容操作如何影响下游</h2>
+      <p class="section-note">接口中的 <code>version</code> 用于编辑并发校验，<code>content_version</code> 对应后台处理版本，<code>original_version</code> 记录原文修订。Wiki 页面独立计版本。<span data-refs="versions,edit,wikiWrite"></span></p>
+      <div id="crud-lanes" class="lanes"></div>
+      <h3 style="margin-top:20px">操作影响矩阵</h3>
+      <div class="table-scroll" role="region" aria-label="操作影响矩阵" tabindex="0">
+        <table id="impact">
+          <thead><tr><th scope="col">操作</th><th scope="col">收藏与任务</th><th scope="col">检索与证据</th><th scope="col">Wiki 与图谱</th><th scope="col">回顾</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="sources">
+      <h2>源码定位</h2>
+      <p class="section-note">链接指向本地项目源文件，后缀显示对应的核对行。处理步骤和矩阵基于当前工作区代码。</p>
+      <ul class="sources" id="source-list"></ul>
+    </section>
+  </main>
+  <footer class="wrap">离线 HTML · 流程图基于代码静态核对</footer>
+  <script>
+    // 每个节点直接引用它所描述的实现，独立 HTML 无需加载外部依赖。
+    const backend = '../backend/src/wiki_app/';
+    const sources = {
+      ui: ['前端提交及回执', '../frontend/src/state.tsx', 178],
+      captureApi: ['提交路由', backend + 'modules/capture/router.py', 51],
+      capture: ['统一创建收藏', backend + 'modules/capture/service.py', 115],
+      specs: ['输入与资源规范化', backend + 'modules/capture/service.py', 50],
+      queue: ['事务内待办', backend + 'modules/library/service.py', 87],
+      worker: ['后台派发', backend + 'worker.py', 72],
+      parts: ['输入拆分与读取器', backend + 'modules/capture/parts.py', 24],
+      read: ['读取状态与覆盖率', backend + 'modules/capture/processing.py', 22],
+      extract: ['来源、索引和预览', backend + 'modules/processing/graph.py', 110],
+      preview: ['独立预览生成', backend + 'modules/library/previews.py', 124],
+      search: ['混合检索与去重', backend + 'modules/search/service.py', 118],
+      evidence: ['有效证据规则', backend + 'modules/capture/evidence.py', 8],
+      snapshot: ['冻结模型修订', backend + 'modules/model_management/service.py', 180],
+      pipeline: ['阶段顺序与检查点', backend + 'modules/processing/graph.py', 485],
+      schedule: ['LLM 调度与放行', backend + 'modules/model_management/scheduling.py', 59],
+      budget: ['预算预留与恢复', backend + 'modules/model_management/budget.py', 70],
+      ledger: ['模型调用记账', backend + 'modules/model_management/calls.py', 27],
+      defaults: ['默认调度策略与时区', '../config.yaml', 101],
+      analyze: ['分析与发布主题', backend + 'modules/processing/graph.py', 184],
+      topics: ['主题证据范围', backend + 'modules/capture/topics.py', 22],
+      relate: ['关联召回与筛选', backend + 'modules/processing/graph.py', 246],
+      quote: ['关联逐字核验', backend + 'modules/knowledge/service.py', 93],
+      wikiRun: ['Wiki 复核、匹配与生成', backend + 'modules/processing/graph.py', 362],
+      wikiWrite: ['Wiki 版本化写入', backend + 'modules/knowledge/service.py', 142],
+      wikiView: ['Wiki 有效章节', backend + 'modules/knowledge/service.py', 45],
+      wikiApi: ['Wiki 读取、笔记、版本恢复和导出', backend + 'modules/knowledge/router.py', 40],
+      graph: ['图谱查询投影', backend + 'modules/graph/service.py', 164],
+      nodeNames: ['四类节点名称', backend + 'modules/graph/service.py', 101],
+      topicAliases: ['已确认主题别名', backend + 'modules/capture/topic_aliases.py', 8],
+      focusView: ['焦点与折叠关系', '../frontend/src/features/graph/focus.ts', 42],
+      graphCitation: ['图谱证据和引用过滤', backend + 'modules/graph/service.py', 51],
+      feedback: ['主题反馈', backend + 'modules/graph/router.py', 45],
+      history: ['同资源历史收藏', backend + 'modules/capture/service.py', 169],
+      review: ['每日回顾选卡', backend + 'modules/review/service.py', 48],
+      reviewRead: ['回顾读取时复验', backend + 'modules/review/service.py', 142],
+      insight: ['再次关注解释', backend + 'modules/review/insights.py', 18],
+      library: ['收藏列表过滤', backend + 'modules/library/router.py', 64],
+      detail: ['收藏详情及历史', backend + 'modules/library/router.py', 145],
+      sourceApi: ['附件和片段访问', backend + 'modules/library/router.py', 316],
+      versions: ['接口版本与最新分析', backend + 'presentation.py', 14],
+      edit: ['编辑分流与确认更新', backend + 'modules/library/service.py', 120],
+      editUi: ['只保存／保存并更新知识', '../frontend/src/features/library/RecordEditDialog.tsx', 74],
+      retry: ['继续与重新分析', backend + 'modules/library/service.py', 279],
+      retryPart: ['输入或片段重试', backend + 'modules/capture/service.py', 255],
+      reread: ['重新读取、归档', backend + 'modules/library/router.py', 276],
+      trash: ['删除影响、移入与恢复', backend + 'modules/library/trash.py', 57],
+      repair: ['删除后的 Wiki 复核', backend + 'modules/library/trash.py', 139],
+      purge: ['永久删除与文件待办', backend + 'modules/library/trash.py', 215],
+      workflowTest: ['测试场景：编辑与 Wiki 当前章节', '../backend/tests/test_workflow.py', 121],
+      trashTest: ['测试场景：删除、恢复与永久删除', '../backend/tests/test_trash.py', 29],
+    };
+
+    const intake = [
+      ['识别与提交', '前端识别可以先拆出链接。提交带原文、整理说明、用途、附件、排除项和请求幂等键。', 'ui,captureApi', [
+        'POST /api/captures 是统一入口。旧版 POST /api/records 和 /api/records/upload 汇入同一保存服务。',
+        '网络响应不确定时可查询提交回执。同一个幂等键复用已有收藏。主动再收藏同资源会保留新的收藏事件。']],
+      ['写入事件和输入', '事务内写 Record、Attachment、CaptureInput，对正文、备注、链接及文件关联 Resource。', 'capture,specs', [
+        '资源按规范身份复用，输入仍按收藏和当前处理版本保存。排除项保留输入记录，标为 skipped。',
+        '上传入口执行数量和大小限制，同次提交可按文件哈希合并相同文件；异常时清理未提交上传。']],
+      ['提交待办与回包', '事务内创建 ProcessingRun，并冻结当时可用的默认模型修订，同时准备独立预览待办。', 'queue,snapshot', [
+        '前端可以立即显示收藏和任务状态。预览可在 LLM 等待时生成。']],
+      ['Worker 领取任务', '派发器扫描 queued 待办，使用队列锁防重。消费者运行主流程，停滞时依心跳恢复。', 'worker,pipeline', [
+        '普通继续处理沿用同一 run_id 和已落库检查点。旧版本、已归档或已停止任务不能写入当前结果。']],
+    ];
+    const extraction = [
+      ['识别输入部件', '正文／整理说明直接转为文字；链接或文件拆成正文、字幕、图片、音轨等 CapturePart。', 'parts,read', [
+        'Web 发现可能需要浏览器连接。文档可读正文、表格及内嵌图片，音视频按可读字幕或音轨处理。']],
+      ['逐部件阅读', '提取文本，按需走 PaddleOCR、ASR 等本地能力，留下输入及部件状态与定位信息。', 'parts,read', [
+        '逐部件保存结果与错误。可重试选中的失败输入或部件，成功部分在相应重试路径中可复用。']],
+      ['提交 Source 和关键词', '证据片段写入 Source，带版本、稳定 ID、读取方式与定位；同时写入覆盖状态。', 'extract,evidence', [
+        '同一处理版本内，片段 ID 根据收藏、版本、来源位置和片段序号生成。可从引用回到原文。']],
+      ['建立向量与预览', '本地 BGE-M3 向量分批补齐。向量不可用时关键词仍能工作。预览由独立任务生成。', 'extract,search,preview', [
+        '检索按同资源、同原文去重；常规查询可融合 PostgreSQL 关键词和向量结果，技术标识符走完整匹配。']],
+    ];
+    const readBranches = [
+      ['有证据 · 完整或部分可读', '分析使用已取得的片段。失败来源保留状态，受影响的旧 Wiki 修订可留待完整读取。', 'read,wikiRun'],
+      ['无证据 · 仅保存', '排除、仅有元数据或无可分析文字等情形可进入 saved_only，保留原件和预览，跳过分析和关联。Wiki 阶段可收尾及处理符合条件的旧页。', 'read,wikiRun'],
+      ['无证据 · 需要处理错误', '没有可分析片段且命中配置错误或特定读取失败时，任务进入配置等待或失败；可在详情检查原因。', 'read,pipeline'],
+    ];
+    const publish = [
+      ['分析与主题', '按上下文限制分组生成摘要、要点与主题，校验引用后写 Analysis 和 RecordTopic。', 'analyze,topics', [
+        '只有有支持片段的主题归到具体资源，混合收藏的整条主题不自动套到每个附件。']],
+      ['验证跨收藏关联', '用主题与摘要召回其他收藏。两侧原文引句、证据当前性与目标归属均通过校验后写 Relation。', 'relate,quote,search', [
+        '无候选时直接进入 Wiki。部分可选关联输出不合法时保留已验证的边，Wiki 仍能使用分析。'], 'relations'],
+      ['维护 Wiki', '优先检查受影响旧页，再查找同主题或由已验证关系指向的候选页。发布时按章节验证证据。', 'wikiRun,wikiWrite', [
+        '正常草稿可创建、更新或按有效证据判断无需新页。明确截断时改用精简草稿。']],
+      ['完成本轮', '任务和收藏标记 completed，清除待更新标记。深层解释如果符合条件，再独立入队。', 'wikiRun,pipeline,insight', [
+        '完成状态也可能附带 Wiki 无新增或待复核说明。']],
+    ];
+    const gates = [
+      ['时段等待', '调度默认关闭。启用后按配置时区放行。本批完成模式允许已获准任务继续；时段外等待模式暂停后续请求。', 'defaults,schedule,pipeline'],
+      ['无可用模型或预算暂停', '缺模型时等待配置。上海时区每日默认一亿 Token，调用先预留，额度不足暂停；当天追加或次日额度恢复后可继续。', 'snapshot,budget,ledger'],
+      ['改版、停止与失败', '写入前核对当前版本与任务状态。同任务恢复检查点；用户停止运行中的主任务时等待当前工作退出。', 'pipeline,retry'],
+    ];
+    const wiki = [
+      ['找出失效引用', '检测当前版本已不再使用的旧来源。读取完整时先尝试用剩余有效证据及新来源修订受影响页。', 'wikiRun,wikiView'],
+      ['定位已有页面', '用规范化的主题标题及带有效证据的同主题、扩展、补充、重复关系找候选 Wiki。', 'wikiRun,quote'],
+      ['分节生成并校验', '交给模型的是允许引用的资料；每节都必须有来源 ID，只能使用仍有效的来源。', 'wikiRun,wikiWrite'],
+      ['保存页面和修订', '新建或按页面版本更新。有效旧章节与个人笔记按实现保留；系统及用户修改留下修订。', 'wikiWrite,wikiApi'],
+    ];
+    const graphLanes = [
+      ['保存即可计算', [
+        ['收藏 → 资源', '当前版本中已纳入的正文、链接或文件输入形成「收藏来源」。', 'graph,specs'],
+        ['同资源收藏 → 收藏', '遍历共享资源时，按时间相邻的收藏形成「再次收藏」边。', 'graph,history']]],
+      ['分析与关联产出', [
+        ['确认规范主题', '已登记的别名共用一个可搜索的规范节点。整理时按原文给同名异义的主题加领域限定，带不同限定的主题保持独立。旧别名节点链接仍可打开。', 'topicAliases,graph,analyze'],
+        ['收藏／资源 → 主题', '当前主题归属按支持证据粒度挂到整条收藏或特定资源。同一份证据在两个层级出现时，资源层关系可从收藏来源分组展开。', 'graph,topics,focusView'],
+        ['收藏 → 收藏', '经双方原文核验的跨收藏 Relation；证据失效或标记忽略时过滤。', 'graphCitation,quote']]],
+      ['Wiki 发布后', [
+        ['收藏 → Wiki', '以可见章节的有效 Source 形成引用边，来源变动后查询会重新筛选。', 'graphCitation,wikiView']]],
+      ['节点显示', [
+        ['短名称和完整名称', '优先采用收藏原标题、资源所属来源标题或文件名、主题规范名及 Wiki 页面标题。缺标题的同站资源可用站点名称和资源短号区分。', 'nodeNames,topicAliases']]],
+    ];
+    const reviewLanes = [
+      ['每日回顾', [
+        ['按日期与时区生成', '配置时间到达后建立当天批次，考虑暂停、冷却和资源屏蔽。', 'review'],
+        ['按资源挑选', '先选有关联的旧资料，再选再次收藏与其他可回顾资源。此步骤用已存证据。', 'review,quote'],
+        ['读卡时复查', '核对当天批次、当前收藏次数、有效证据及反馈，解析当前代表收藏。', 'reviewRead']]],
+      ['再次关注解释', [
+        ['主任务完成后入队', '功能启用且同资源存在历史收藏时，检查两次是否都提供明确的用户正文或整理说明。', 'insight,pipeline'],
+        ['两次逐字引文', '深层 LLM 解释必须引用两次有效个人表达。缺证据时仍可显示再次收藏事实。', 'insight,history'],
+        ['独立状态与纠正', '解释受 LLM 调度与预算约束，等待或失败有自己的状态；旧版或失效证据被标为过期。', 'insight,detail']]],
+    ];
+    const crudLanes = [
+      ['读取收藏与证据', [
+        ['收藏列表／详情', '列表可查原始标题、原文、整理说明和当前片段；详情可读分析、任务、预览与来源历史。', 'library,detail'],
+        ['按 ID 溯源', '已编辑或归档的收藏仍可查旧来源。普通详情、来源与附件接口会拒绝回收站内收藏。', 'sourceApi,detail'],
+        ['知识检索', '只召回当前有效片段，同一资源同一原文选取代表。详情仍可查历史知识。', 'search,evidence']]],
+      ['更新收藏', [
+        ['保存并校验版本', 'PUT /api/records/{id} 以编辑版本校验。标题／私人备注只更新记录；标题同步当前关键词。', 'edit,editUi'],
+        ['判定改动类型', '符合规则的标点或换行修订仍沿用原证据。实质变化立即切处理版本、撤旧任务、复用未变输入。', 'edit,evidence'],
+        ['确认后整理', 'pending_update 等待「更新知识」，也可保存时一并确认。处理流程随后修订相关 Wiki。', 'edit,wikiRun']]],
+      ['重新处理', [
+        ['继续原任务', '安全重试沿用 run_id、模型修订、检查点和已成功的调用。', 'retry,pipeline'],
+        ['重新分析', '当前处理版本开新任务；证据可继续使用。', 'retry'],
+        ['重读或重试部件', '创建新处理版本；部件重试保留其他成功结果和相应证据 ID。', 'reread,retryPart']]],
+      ['撤下当前内容', [
+        ['查看删除影响', '预览涉及的 Wiki 页数、未忽略关联数和同资源的其他收藏，并取得编辑版本。', 'trash'],
+        ['移入回收站', '收藏退出正常查询与证据链，取消可处理待办。有余证时普通删除待手动复核，标记内容不准确则自动排队。', 'trash,repair'],
+        ['无剩余有效证据', '撤下 AI 正文和当前引用，保留 Wiki 页面、个人笔记及历史修订。', 'trash,wikiWrite']]],
+      ['回收站后续', [
+        ['恢复收藏', '恢复原归档状态；证据齐全且页面仍处于撤下状态时可恢复正文，已发布的新版保留。', 'trash,wikiWrite'],
+        ['永久删除', '仅在回收站用最新版本确认；校验无在途模型结算或相关执行中的队列任务后，清理该收藏专属数据。', 'purge'],
+        ['提交后清理文件', '登记 FileRemoval 供 Worker 删除文件。共享资源和回顾偏好按引用保留，Wiki 历史和账本保留。', 'purge,worker']]],
+    ];
+    const impacts = [
+      ['新增收藏', '原件、输入、资源、任务入库。', '读取后片段可检索，向量独立补齐。', '收藏与资源可先出现；后续发布主题、关系与引用。', '资源参与后续选卡；主链完成后按条件生成解释。'],
+      ['读取收藏或旧片段', '详情可看当前输入、预览与历史分析、任务及片段。', '曾用片段可按 ID 溯源；回收站内容拦截。', 'Wiki 正文按当前有效章节显示；历史版本可查看。', '只读取当前可展示的卡片与解释。'],
+      ['改标题／私人备注', '保存元数据；同内容重复保存不排新任务。', '标题刷新当前关键词投影；向量沿用。', '收藏标签可随标题更新；引用和 Wiki 正文沿用。', '读卡解析当前代表收藏及标题。'],
+      ['轻微原文改动', '原件显示新版；整理沿用冻结原文，显式确认可推进。', '证据及关键词仍来自当前整理版本。', '当前边与引用继续使用已整理证据。', '按既有有效证据显示。'],
+      ['实质修改正文／链接／说明／用途', '切换处理版本，待确认。确认后排新任务。', '复用片段继续有效；其他旧片段退出当前检索。', '资源边随输入更新；旧主题边等待重新发布，关联和引用按证据过滤。', '证据或次数变化可隐藏旧卡；旧版解释过期。'],
+      ['继续／重新分析／重新读取', '继续复用现有任务；重新分析建新任务；重读新建处理版本。', '同版证据可复用；重读或部件重试按路径重建或复用。', '规范主题保持身份；重复归属合并展示。新版本仍重新校验证据，历史留存。', '卡片按证据复验，解释受当前版本约束。'],
+      ['归档／取消归档', '归档停止待处理；取消归档可恢复待更新状态。', '归档期间退出当前搜索，历史可溯源。', '默认图谱隐藏；取消归档后有效证据可重新参与。', '归档移出活跃候选；读卡重新核对。'],
+      ['移入回收站', '软删、保留删除前归档状态、停止待处理。', '退出现行检索，正常详情和证据下载拦截。', '边重算；Wiki 只显示有效章节、复核或撤下。', '直接关联卡片过滤，相关卡片重验。'],
+      ['从回收站恢复', '恢复收藏及原归档状态；恢复操作本身不新建处理任务。', '未归档且仍属当前版本的证据可重新生效。', '有效边可回归；满足条件的撤下旧页可恢复。', '重新符合筛选条件后可参与回顾。'],
+      ['永久删除', '删除收藏、分析、处理任务及专属数据；异步清文件。', '删除片段、复用引用和向量，移除检查点。', '删除关联与主题归属；Wiki 历史保留，原证据链接可能已不可访问。', '删除收藏关联卡片和解释；共享资源偏好独立。'],
+      ['Wiki 个人笔记／恢复版本', '直接写 Wiki 页面和修订。', '版本恢复带回历史引用，读时仍校验当前性。', '个人笔记独立；恢复后可见章节及引用边按有效证据重新计算。', '每日回顾继续以收藏、资源和关联证据为依据。'],
+    ];
+
+    const create = (tag, content) => {
+      const node = document.createElement(tag);
+      if (content !== undefined) node.textContent = content;
+      return node;
+    };
+    function sourceLink(key, full = false) {
+      const [label, path, line] = sources[key];
+      const link = create('a', full ? label + ' · ' + path.split('/').at(-1) + ':' + line : label + ':' + line);
+      link.href = path + '#L' + line;
+      return link;
+    }
+    function addSources(target, keys) {
+      keys.split(',').forEach((key, index) => {
+        target.append(index === 0 ? ' ' : ' · ', sourceLink(key));
+      });
+    }
+    function detail(keys, points = []) {
+      const node = create('details');
+      node.append(create('summary', points.length ? '展开细节与源码' : '查看源码'));
+      if (points.length) {
+        const list = create('ul');
+        points.forEach(point => list.append(create('li', point)));
+        node.append(list);
+      }
+      const refs = create('p');
+      refs.className = 'refs';
+      addSources(refs, keys);
+      node.append(refs);
+      return node;
+    }
+    function step(tag, [title, description, keys, points, id], branch = false) {
+      const node = create(tag);
+      if (branch) node.className = 'branch';
+      if (id) node.id = id;
+      node.append(create('h3', title), create('p', description), detail(keys, points));
+      return node;
+    }
+    function flow(items) {
+      const list = create('ol');
+      list.className = 'flow';
+      list.style.setProperty('--columns', items.length);
+      items.forEach(item => list.append(step('li', item)));
+      return list;
+    }
+    function put(id, node) { document.getElementById(id).append(node); }
+    function renderLanes(id, items) {
+      for (const [label, chain] of items) {
+        const row = create('div');
+        row.className = 'lane';
+        row.append(create('h3', label), flow(chain));
+        put(id, row);
+      }
+    }
+    document.querySelectorAll('[data-refs]').forEach(node => addSources(node, node.dataset.refs));
+    for (const [id, items] of Object.entries({
+      'intake-flow': intake, extract: extraction, analysis: publish, 'wiki-flow': wiki,
+    })) put(id, flow(items));
+    for (const [id, items] of Object.entries({ 'extract-branches': readBranches, 'llm-branches': gates })) {
+      items.forEach(item => put(id, step('article', item, true)));
+    }
+    renderLanes('graph-lanes', graphLanes);
+    renderLanes('review-lanes', reviewLanes);
+    renderLanes('crud-lanes', crudLanes);
+    const tableBody = document.querySelector('#impact tbody');
+    for (const [operation, ...outcomes] of impacts) {
+      const row = create('tr');
+      const label = create('th', operation);
+      label.scope = 'row';
+      row.append(label, ...outcomes.map(value => create('td', value)));
+      tableBody.append(row);
+    }
+    for (const key of Object.keys(sources)) {
+      const item = create('li');
+      item.append(sourceLink(key, true));
+      put('source-list', item);
+    }
+    // 打印时展开所有节点细节，打印结束后还原阅读状态。
+    let collapsed = [];
+    window.addEventListener('beforeprint', () => {
+      collapsed = [...document.querySelectorAll('details:not([open])')];
+      collapsed.forEach(node => { node.open = true; });
+    });
+    window.addEventListener('afterprint', () => collapsed.forEach(node => { node.open = false; }));
+  </script>
+</body>
+</html>

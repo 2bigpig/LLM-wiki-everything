@@ -28,6 +28,9 @@ import Icon from '../../components/Icon'
 import GraphInspector from './GraphInspector'
 import RecordEditDialog from '../library/RecordEditDialog'
 import { readLayout, saveLayout } from './layout'
+import { focusGraph, relationshipGroups, type RelationshipGroup } from './focus'
+const defaultFilters = { since: '', until: '', archived: false, kinds: ['record', 'resource', 'topic', 'wiki'] }
+
 export default function GraphView() {
   const { graphRevision, notify } = useAppState()
 
@@ -41,12 +44,19 @@ export default function GraphView() {
   const selected = useLiveValue<GraphNode | null>(null)
   const selectedEdge = useLiveValue<GraphEdge | null>(null)
   const q = useLiveValue('')
+  const appliedQuery = useLiveValue('')
+  const composing = useRef(false)
   const focus = useLiveValue(String(route.query.focus || ''))
+  const groupFocus = useRef('')
+  const expandedGroups = useLiveValue<ReadonlySet<RelationshipGroup>>(new Set())
   const hops = useLiveValue<number | undefined>(undefined)
   const since = useLiveValue('')
   const until = useLiveValue('')
   const archived = useLiveValue(false)
-  const kinds = useLiveValue(['record', 'resource', 'topic', 'wiki'])
+  const kinds = useLiveValue(defaultFilters.kinds)
+  const appliedFilters = useLiveValue(defaultFilters)
+  const filterFields: { [K in keyof typeof defaultFilters]: { current: (typeof defaultFilters)[K] } } =
+    { since, until, archived, kinds }
   const mode = useLiveValue(
     window.matchMedia('(max-width: 640px)').matches ? 'list' : 'graph',
   )
@@ -63,11 +73,9 @@ export default function GraphView() {
     topic: '主题',
     wiki: 'Wiki',
   }
-  const filterCount = () =>
-    Number(!!since.current) +
-    Number(!!until.current) +
-    Number(archived.current) +
-    Number(kinds.current.length !== 4)
+  const filterCount = (filters: typeof defaultFilters) =>
+    Number(!!filters.since) + Number(!!filters.until) + Number(filters.archived)
+    + Number(filters.kinds.length !== defaultFilters.kinds.length)
   const graph = useRef<Core | undefined>(undefined)
   const observer = useRef<ResizeObserver | undefined>(undefined)
   const controller = useRef<AbortController | undefined>(undefined)
@@ -79,14 +87,15 @@ export default function GraphView() {
     undefined,
   )
   function layoutKey() {
+    const applied = appliedFilters.current
     return JSON.stringify([
-      q.current.trim(),
+      appliedQuery.current,
       focus.current,
       hops.current,
-      since.current,
-      until.current,
-      archived.current,
-      [...kinds.current].sort(),
+      applied.since,
+      applied.until,
+      applied.archived,
+      [...applied.kinds].sort(),
       wide.current ? 'desktop' : 'compact',
     ])
   }
@@ -105,24 +114,30 @@ export default function GraphView() {
     loading.current = true
     error.current = ''
     try {
+      const applied = appliedFilters.current
       const params = new URLSearchParams({
-        q: q.current,
-        include_archived: String(archived.current),
-        kinds: kinds.current.join(','),
+        q: appliedQuery.current,
+        include_archived: String(applied.archived),
+        kinds: applied.kinds.join(','),
       })
       if (focus.current) params.set('focus', focus.current)
       if (hops.current) params.set('hops', String(hops.current))
-      if (since.current)
-        params.set('since', new Date(since.current + 'T00:00:00').toISOString())
-      if (until.current)
+      if (applied.since)
+        params.set('since', new Date(applied.since + 'T00:00:00').toISOString())
+      if (applied.until)
         params.set(
           'until',
-          new Date(until.current + 'T23:59:59.999').toISOString(),
+          new Date(applied.until + 'T23:59:59.999').toISOString(),
         )
       const result = await api<GraphData>('/graph?' + params, {
         signal: request.signal,
       })
       if (request !== controller.current) return
+      const resolvedFocus = result.focus ?? focus.current
+      if (groupFocus.current !== resolvedFocus) {
+        groupFocus.current = resolvedFocus
+        expandedGroups.current = new Set()
+      }
       data.current = result
       hops.current = result.limits.hops
       if (selected.current) {
@@ -138,9 +153,11 @@ export default function GraphView() {
         if (!selectedEdge.current) clearSelection()
       }
       await afterPaint()
-      draw()
+      if (!request.signal.aborted) draw()
     } catch (e) {
-      if (!request.signal.aborted) error.current = (e as Error).message
+      if (!request.signal.aborted) {
+        error.current = (e as Error).message
+      }
     } finally {
       if (request === controller.current) loading.current = false
     }
@@ -158,6 +175,9 @@ export default function GraphView() {
           'font-size': 11,
           'text-wrap': 'ellipsis',
           'text-max-width': '116px',
+          'text-background-color': palette.getPropertyValue('--canvas').trim(),
+          'text-background-opacity': 0.86,
+          'text-background-padding': '2px',
           'text-valign': 'bottom',
           'text-margin-y': 6,
           'min-zoomed-font-size': 9,
@@ -199,6 +219,14 @@ export default function GraphView() {
       {
         selector: 'edge[feedback = "suggested"]',
         style: { 'line-style': 'dashed' },
+      },
+      {
+        selector: 'edge[feedback = "accepted"]',
+        style: { width: 2, 'line-color': accent, opacity: 1 },
+      },
+      {
+        selector: 'node[?focusAnchor]',
+        style: { 'border-color': accent, 'border-width': 3, 'min-zoomed-font-size': 0, 'font-weight': 700 },
       },
       {
         selector: '.graph-muted',
@@ -272,6 +300,7 @@ export default function GraphView() {
   }
   function draw() {
     if (!canvas.current || !data.current) return
+    const visible = focusGraph(data.current, groupFocus.current, expandedGroups.current).data
     if (!graph.current) {
       graph.current = cytoscape({
         container: canvas.current,
@@ -298,7 +327,7 @@ export default function GraphView() {
       graph.current.on('dragfree pan zoom', scheduleLayoutSave)
     }
     const ids = new Set(
-      [...data.current.nodes, ...data.current.edges].map((item) => item.id),
+      [...visible.nodes, ...visible.edges].map((item) => item.id),
     )
     const existing = new Set([
       ...graph.current.nodes().map((node) => node.id()),
@@ -310,17 +339,18 @@ export default function GraphView() {
         .current!.elements()
         .filter((item) => !ids.has(item.id()))
         .remove()
-      for (const node of data.current!.nodes) {
+      for (const node of visible.nodes) {
+        const value = { ...node, focusAnchor: node.id === groupFocus.current }
         const current = graph.current!.getElementById(node.id)
-        if (current.length) current.data(node)
+        if (current.length) current.data(value)
         else
           graph.current!.add({
             group: 'nodes',
-            data: { ...node, size: 12 },
+            data: { ...value, size: 12 },
             position: savedLayout.positions[node.id],
           })
       }
-      for (const edge of data.current!.edges) {
+      for (const edge of visible.edges) {
         const value = {
           ...edge,
           title: relationLabels[edge.label] || edge.label,
@@ -470,7 +500,7 @@ export default function GraphView() {
     try {
       const [kind, id] = node.id.split(':')
       const result = await api<GraphDetail>(
-        `/graph/nodes/${kind}/${id}?include_archived=${archived.current}`,
+        `/graph/nodes/${kind}/${id}?include_archived=${appliedFilters.current.archived}`,
         { signal: request.signal },
       )
       if (
@@ -511,7 +541,7 @@ export default function GraphView() {
       await api(
         (edge.kind === 'topic' ? '/graph/topics/' : '/relations/') +
           edge.reference_id,
-        { method: 'PATCH', body: JSON.stringify({ feedback }) },
+        { method: 'PATCH', body: JSON.stringify({ feedback, reference_ids: edge.reference_ids }) },
       )
       await load()
     } catch (e) {
@@ -528,17 +558,56 @@ export default function GraphView() {
   }
   function expand() {
     if (!selected.current || !data.current) return
-    focus.current = selected.current.id
-    hops.current = Math.min(
-      (hops.current || 1) + 1,
-      data.current.limits.max_hops,
-    )
+    const next = selected.current.id
+    hops.current = next === groupFocus.current
+      ? Math.min((hops.current || 1) + 1, data.current.limits.max_hops)
+      : 1
+    focus.current = next
     void load()
   }
+  function toggleRelationshipGroup(group: RelationshipGroup) {
+    const expanded = new Set(expandedGroups.current)
+    if (expanded.has(group)) expanded.delete(group)
+    else expanded.add(group)
+    expandedGroups.current = expanded
+    draw()
+  }
   function search() {
+    const query = q.current.trim()
+    if (composing.current || (loading.current && query === appliedQuery.current && !focus.current)) return
+    appliedQuery.current = query
+    focus.current = ''
+    void load()
+  }
+
+  function clearQuery() {
+    q.current = ''
+    appliedQuery.current = ''
+    void load()
+  }
+
+  function applyFilters() {
+    // 应用后的条件与表单编辑分开，自动刷新和清除关键词只使用已应用的条件。
+    appliedFilters.current = { since: since.current, until: until.current,
+      archived: archived.current, kinds: kinds.current }
     focus.current = ''
     filtersOpen.current = false
     void load()
+  }
+
+  function removeFilter<K extends keyof typeof defaultFilters>(key: K) {
+    filterFields[key].current = defaultFilters[key]
+    appliedFilters.current = { ...appliedFilters.current, [key]: defaultFilters[key] }
+    void load()
+  }
+
+  function resetFilters() {
+    since.current = defaultFilters.since
+    until.current = defaultFilters.until
+    archived.current = defaultFilters.archived
+    kinds.current = defaultFilters.kinds
+    hops.current = undefined
+    applyFilters()
   }
   function label(id: string) {
     return data.current?.nodes.find((node) => node.id === id)?.label || id
@@ -589,11 +658,15 @@ export default function GraphView() {
   const viewQ = q.current
   const viewLoading = loading.current
   const viewFiltersOpen = filtersOpen.current
-  const viewFilterCount = filterCount()
+  const viewApplied = appliedFilters.current
+  const viewFilterCount = filterCount(viewApplied)
+  const viewKeyword = appliedQuery.current
   const viewSince = since.current
   const viewUntil = until.current
   const viewHops = hops.current
-  const viewData = data.current
+  const viewFocusGraph = data.current ? focusGraph(data.current, groupFocus.current, expandedGroups.current) : null
+  const viewData = viewFocusGraph?.data ?? null
+  const anchor = viewData?.nodes.find(node => node.id === groupFocus.current)
   const viewKinds = kinds.current
   const viewArchived = archived.current
   const viewSelected = selected.current
@@ -623,11 +696,13 @@ export default function GraphView() {
               value={viewQ}
               aria-label="搜索图谱"
               placeholder="搜索内容或主题"
+              onCompositionStart={() => { composing.current = true }}
+              onCompositionEnd={() => { composing.current = false }}
               onChange={(event) => {
                 q.current = event.currentTarget.value
               }}
             />
-            <button type="submit" className="text-link" disabled={viewLoading}>
+            <button type="submit" className="text-link">
               查找
             </button>
           </form>
@@ -659,7 +734,7 @@ export default function GraphView() {
             className="graph-filters"
             onSubmit={(event) => {
               event.preventDefault()
-              search()
+              applyFilters()
             }}
           >
             <label className="field">
@@ -711,6 +786,7 @@ export default function GraphView() {
                   <input
                     value={kind}
                     type="checkbox"
+                    checked={viewKinds.includes(kind)}
                     disabled={
                       viewKinds.length === 1 && viewKinds.includes(String(kind))
                     }
@@ -740,7 +816,7 @@ export default function GraphView() {
           </form>
         ) : null}
         <div className="graph-context">
-          <span>{viewSelected?.label || '全部内容'}</span>
+          <span title={anchor?.full_label || viewSelected?.full_label}>{anchor?.label || viewSelected?.label || '全部内容'}</span>
           {viewFocus ? <span className="graph-meta">局部图谱</span> : null}
           <div className="graph-view-switch">
             <button
@@ -761,10 +837,51 @@ export default function GraphView() {
             </button>
           </div>
         </div>
+        {viewFocusGraph && relationshipGroups.some(([group]) => viewFocusGraph.groups[group] > 0) && (
+          <div className="graph-relationship-groups" role="group" aria-label="展开其他关系">
+            {relationshipGroups.map(([group, title]) => viewFocusGraph.groups[group] > 0 && (
+              <button key={group} type="button" aria-pressed={expandedGroups.current.has(group)}
+                onClick={() => toggleRelationshipGroup(group)}>
+                {title} <span>{viewFocusGraph.groups[group]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {(viewKeyword || viewFilterCount > 0) && (
+          <div className="graph-active-filters" aria-label="已应用的查找条件">
+            {viewKeyword && (
+              <button type="button" className="text-link" aria-label="清除关键词" onClick={clearQuery}>
+                「{viewKeyword}」 · 清除关键词
+              </button>
+            )}
+            {viewApplied.since && (
+              <button type="button" className="text-link" onClick={() => removeFilter('since')}>
+                开始 {viewApplied.since} · 清除
+              </button>
+            )}
+            {viewApplied.until && (
+              <button type="button" className="text-link" onClick={() => removeFilter('until')}>
+                结束 {viewApplied.until} · 清除
+              </button>
+            )}
+            {viewApplied.archived && (
+              <button type="button" className="text-link" onClick={() => removeFilter('archived')}>
+                含归档历史 · 清除
+              </button>
+            )}
+            {viewApplied.kinds.length !== defaultFilters.kinds.length && (
+              <button type="button" className="text-link" onClick={() => removeFilter('kinds')}>
+                {viewApplied.kinds.map((kind) => kindLabels[kind]).join('、')} · 清除类型筛选
+              </button>
+            )}
+            {viewFilterCount > 0 && <button type="button" className="text-link" onClick={resetFilters}>重置筛选</button>}
+          </div>
+        )}
         {viewError ? (
-          <p className="error-message graph-message" role="alert">
-            {viewError}
-          </p>
+          <div className="error-panel graph-message">
+            <p role="alert">{viewError}</p>
+            <button type="button" className="button small" onClick={() => void load()}>重试图谱</button>
+          </div>
         ) : null}
         {viewData?.truncated ? (
           <p className="notice graph-message" role="status">
@@ -786,7 +903,7 @@ export default function GraphView() {
               role="img"
               aria-label="知识关系图，可切换关系列表使用键盘浏览"
             />
-            {viewMode === 'list' ? (
+            {viewMode === 'list' && !!viewData?.nodes.length ? (
               <div className="graph-list">
                 <h2>节点</h2>
                 {(viewData?.nodes ?? []).map((node) => (
@@ -794,6 +911,7 @@ export default function GraphView() {
                     key={node.id}
                     className="graph-node-button"
                     data-node-id={node.id}
+                    title={node.full_label}
                     aria-pressed={viewSelected?.id === node.id}
                     onClick={() => {
                       pickNode(node)
@@ -802,7 +920,7 @@ export default function GraphView() {
                     <span className={classes('graph-kind-dot', node.kind)} />
                     <span>
                       <small>{kindLabels[node.kind]}</small>
-                      {node.label}
+                      {node.full_label || node.label}
                     </span>
                     <Icon name="arrow" size={14} />
                   </button>
@@ -812,6 +930,7 @@ export default function GraphView() {
                   <button
                     key={edge.id}
                     className="graph-edge-button"
+                    data-edge-id={edge.id}
                     onClick={() => {
                       pickEdge(edge)
                     }}
@@ -830,22 +949,44 @@ export default function GraphView() {
                 ))}
               </div>
             ) : null}
-            {!viewLoading && !viewData?.nodes.length ? (
-              <div className="graph-empty">
+            {viewLoading && !viewData?.nodes.length ? (
+              <p className="graph-empty" role="status">正在读取图谱…</p>
+            ) : !viewError && viewData && !viewData.nodes.length ? (
+              <div className="graph-empty" role="status">
                 <Icon name="branch" size={32} />
-                <h2>还没有匹配的内容</h2>
-                <p>保存内容后，来源和主题会逐步连接起来</p>
-                <Link to="/capture" className="text-link">
-                  记录内容
-                  <Icon name="arrow" size={14} />
-                </Link>
+                {viewKeyword ? (
+                  <>
+                    <h2>没有匹配该关键词的内容</h2>
+                    <p>「{viewKeyword}」没有匹配结果，可以修改或清除关键词。</p>
+                  </>
+                ) : viewFilterCount ? (
+                  <>
+                    <h2>没有符合当前筛选的内容</h2>
+                    <p>可调整日期或节点类型，也可以重置筛选。</p>
+                  </>
+                ) : viewFocus ? (
+                  <>
+                    <h2>无法显示此节点的局部图谱</h2>
+                    <button type="button" className="text-link" onClick={() => { focus.current = ''; void load() }}>返回全图</button>
+                  </>
+                ) : (
+                  <>
+                    <h2>还没有图谱内容</h2>
+                    <p>保存内容后，来源和主题会逐步连接起来。</p>
+                    <Link to="/capture" className="text-link">
+                      记录内容
+                      <Icon name="arrow" size={14} />
+                    </Link>
+                  </>
+                )}
               </div>
             ) : null}
             {viewMode === 'graph' ? (
               <div className="graph-floating-footer">
                 <span className="graph-line-legend">
-                  <span>实线 系统事实或已认可</span>
-                  <span>虚线 AI 建议</span>
+                  <span className="graph-legend-fact">系统事实</span>
+                  <span className="graph-legend-accepted">已认可</span>
+                  <span className="graph-legend-suggested">AI 建议</span>
                 </span>
                 <div className="graph-zoom">
                   <button

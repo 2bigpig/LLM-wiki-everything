@@ -11,9 +11,25 @@ from test_workflow import fake_complete
 
 from wiki_app import db
 from wiki_app.integrations.storage import storage_path
-from wiki_app.models import Record, RecordPreview, Source, now
+from wiki_app.models import (
+    Analysis,
+    CaptureInput,
+    CapturePart,
+    Record,
+    RecordPreview,
+    RecordTopic,
+    Relation,
+    Source,
+    Topic,
+    WikiPage,
+    now,
+)
+from wiki_app.modules.capture.topic_aliases import topic_id
+from wiki_app.modules.capture.topics import sync_topics
+from wiki_app.modules.knowledge.service import title_key
 from wiki_app.modules.library import previews
 from wiki_app.modules.processing import graph
+from wiki_app.schemas import TopicEvidence
 
 
 def picture(color):
@@ -98,6 +114,178 @@ def test_record_summary_and_all_node_details_keep_existing_contract(client, monk
             assert detail["timeline"][0]["id"] == saved["id"]
         if kind == "wiki":
             assert detail["content"] and detail["preview"] is None
+
+
+def test_each_graph_node_has_a_short_and_full_title(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    saved = client.post("/api/records", json={"title": "可辨认的原始标题", "content": "图谱读取四种节点标题。"}).json()
+    execute(client, saved["id"])
+    suffix = "中的内容版本、证据定位、人工反馈以及旧引用保留方式和完整的验收测试结果分析"
+    names = {kind: title + suffix for kind, title in {
+        "record": "原始收藏", "resource": "与原始收藏对应的资源标题", "topic": "主题标题",
+        "wiki": "如何核对证据？与原始收藏相关的知识页面",
+    }.items()}
+    with db.transaction() as session:
+        session.get(Record, saved["id"]).title = names["record"]
+        for part in session.scalars(select(CapturePart).join(CaptureInput).where(CaptureInput.record_id == saved["id"])):
+            part.metadata_json = {**part.metadata_json, "title": names["resource"]}
+        session.scalar(select(Topic)).name = names["topic"]
+        session.scalar(select(WikiPage)).title = names["wiki"]
+    nodes = client.get("/api/graph", params={"focus": "record:" + saved["id"]}).json()["nodes"]
+    assert {node["kind"] for node in nodes} == names.keys()
+    for node in nodes:
+        assert node["full_label"] == names[node["kind"]].replace("？", "?")
+        assert len(node["label"]) <= 36 and node["label"].endswith("…")
+        assert node["full_label"].startswith(node["label"][:-1])
+        kind, identifier = node["id"].split(":")
+        assert client.get(f"/api/graph/nodes/{kind}/{identifier}").json()["node"] == node
+
+
+def test_unnamed_resources_use_readable_distinct_names(client):
+    response = client.post("/api/captures", data={
+        "text": "这段收藏原文描述实验背景。\nhttps://example.com/a\nhttps://example.com/b",
+    })
+    assert response.status_code == 201
+    result = client.get("/api/graph", params={"focus": "record:" + response.json()["id"]}).json()
+    labels = {node["label"] for node in result["nodes"] if node["kind"] == "resource"}
+    assert "这段收藏原文描述实验背景" in labels
+    assert len({label for label in labels if label.startswith("example.com · ")}) == 2
+
+
+def test_existing_topic_aliases_share_graph_identity_and_keep_feedback_handles(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    saved = client.post("/api/captures", data={"text": "检索与生成的来源可以核对。"}).json()
+    record = execute(client, saved["id"])
+    source_id = record["sources"][0]["id"]
+    old_ids, link_ids = [], []
+    with db.transaction() as session:
+        for name in ("RAG", "Retrieval-Augmented Generation"):
+            alias = Topic(name=name, name_key=title_key(name))
+            session.add(alias)
+            session.flush()
+            link = RecordTopic(record_id=saved["id"], version=1, scope="record", topic_id=alias.id,
+                               source_ids=[source_id])
+            session.add(link)
+            session.flush()
+            old_ids.append(alias.id)
+            link_ids.append(link.id)
+
+    canonical = "topic:" + topic_id("检索增强生成")
+    for name in ("检索增强生成", "retrieval augmented generation", "ＲＡＧ"):
+        state = client.get("/api/graph", params={"q": name, "hops": 1}).json()
+        topics = [node for node in state["nodes"] if node["kind"] == "topic"]
+        assert [(node["id"], node["label"]) for node in topics] == [(canonical, "检索增强生成")]
+        assert "RAG" in topics[0]["aliases"]
+    for identifier in [*old_ids, canonical.split(":")[1]]:
+        detail = client.get("/api/graph/nodes/topic/" + identifier).json()
+        assert detail["node"]["id"] == canonical
+        state = client.get("/api/graph", params={"focus": "topic:" + identifier}).json()
+        assert state["focus"] == canonical
+        edge, = [edge for edge in state["edges"] if edge["target"] == canonical]
+        assert edge["reference_id"] in link_ids and edge["reference_ids"] == sorted(link_ids)
+        assert edge["evidence"] == [{"record_id": saved["id"], "version": 1, "source_id": source_id}]
+
+    feedback_path = "/api/graph/topics/" + link_ids[1]
+    grouped = {"feedback": "accepted", "reference_ids": link_ids}
+    assert client.patch(feedback_path, json=grouped).status_code == 200
+    assert client.patch(feedback_path, json=grouped).status_code == 200
+    state = client.get("/api/graph", params={"focus": canonical}).json()
+    edge, = [edge for edge in state["edges"] if edge["target"] == canonical]
+    assert edge["reference_ids"] == sorted(link_ids) and edge["feedback"] == "accepted"
+
+    # 重试旧组的反馈时，新增的同证据归属已被认可，无需重复写入。
+    with db.transaction() as session:
+        name = "Retrieval Augmented Generation"
+        extra_topic = Topic(name=name, name_key=title_key(name))
+        session.add(extra_topic)
+        session.flush()
+        extra_link = RecordTopic(record_id=saved["id"], version=1, scope="record", topic_id=extra_topic.id,
+                                 source_ids=[source_id], feedback="accepted")
+        session.add(extra_link)
+        session.flush()
+        extra_id = extra_link.id
+    assert client.patch(feedback_path, json=grouped).status_code == 200
+    with db.transaction() as session:
+        session.delete(session.get(RecordTopic, extra_id))
+
+    assert client.patch("/api/graph/topics/" + link_ids[0], json={"feedback": "suggested"}).status_code == 200
+    assert client.patch(feedback_path, json=grouped).status_code == 409
+    state = client.get("/api/graph", params={"focus": canonical}).json()
+    assert sorted((edge["reference_id"], edge["feedback"]) for edge in state["edges"] if edge["target"] == canonical) == sorted(
+        zip(link_ids, ["suggested", "accepted"]))
+    assert client.patch("/api/graph/topics/" + link_ids[0], json={"feedback": "ignored"}).status_code == 200
+    with db.transaction() as session:
+        assert [session.get(RecordTopic, link).feedback for link in link_ids] == ["ignored", "accepted"]
+        assert all(session.get(Topic, identifier) is not None for identifier in old_ids)
+        assert session.get(Topic, canonical.split(":")[1]) is None
+        analysis = session.scalar(select(Analysis).where(Analysis.record_id == saved["id"]))
+        analysis.topics = ["检索增强生成"]
+        analysis.topic_evidence = [{"topic": "检索增强生成", "source_ids": [source_id]}]
+        sync_topics(session, analysis)
+        assert all(session.get(RecordTopic, link).active for link in link_ids)
+
+
+def test_directional_record_relations_keep_separate_feedback_ids(client, monkeypatch):
+    monkeypatch.setattr(graph.llm, "complete", fake_complete)
+    saved = [client.post("/api/captures", data={"text": text}).json()
+             for text in ("检索增强生成的实验记录。", "重排序候选结果的统计分析。")]
+    records = [execute(client, item["id"]) for item in saved]
+    first, second = (record["id"] for record in records)
+    evidence = [{"source_id": source["id"], "quote": source["text"]}
+                for record in records for source in record["sources"]]
+    refs = {}
+    with db.transaction() as session:
+        for source, target in ((first, second), (second, first)):
+            relation = Relation(record_id=source, target_id=target, kind="extends",
+                                explanation="扩展主题范围", evidence=evidence)
+            session.add(relation)
+            session.flush()
+            refs[relation.id] = ("record:" + source, "record:" + target)
+    query = {"focus": "record:" + first}
+    state = client.get("/api/graph", params=query).json()
+    assert {edge["reference_id"]: (edge["source"], edge["target"]) for edge in state["edges"]
+            if edge["kind"] == "relation" and edge["label"] == "extends"} == refs
+    checked, other = refs
+    assert client.patch("/api/relations/" + checked, json={"feedback": "ignored"}).status_code == 200
+    state = client.get("/api/graph", params=query).json()
+    assert {edge["reference_id"] for edge in state["edges"] if edge["label"] == "extends"} == {other}
+
+
+def test_topic_extraction_is_idempotent_and_only_merges_confirmed_aliases(client, monkeypatch):
+    topics = ["RAG", "检索增强生成", "Java（语言）", "Java（岛屿）", "RAG（项目状态）"]
+
+    def complete(*args):
+        draft = fake_complete(*args)
+        if args[1].startswith("analyze"):
+            source_id = args[3]["sources"][0]["id"]
+            return draft.model_copy(update={"topics": topics, "topic_evidence": [
+                TopicEvidence(topic=name, source_ids=[source_id]) for name in topics
+            ]})
+        return draft
+
+    monkeypatch.setattr(graph.llm, "complete", complete)
+    saved = client.post("/api/captures", data={"text": "别名的主题归属来自这段原文。"}).json()
+    execute(client, saved["id"])
+    query = {"focus": "record:" + saved["id"], "hops": 2}
+    initial = client.get("/api/graph", params=query).json()
+    labels = {node["label"] for node in initial["nodes"] if node["kind"] == "topic"}
+    assert labels == {"检索增强生成", "Java(语言)", "Java(岛屿)", "RAG(项目状态)"}
+    canonical = "topic:" + topic_id("检索增强生成")
+    aliases = [edge for edge in initial["edges"] if edge["target"] == canonical]
+    assert len(aliases) == 2 and all(len(edge["evidence"]) == 1 for edge in aliases)
+    with db.transaction() as session:
+        analysis = session.scalar(select(Analysis).where(Analysis.record_id == saved["id"]))
+        sync_topics(session, analysis)
+        assert session.scalar(select(func.count()).select_from(Topic)) == 4
+    assert client.get("/api/graph", params=query).json() == initial
+
+    checked = next(edge for edge in aliases if edge["source"] == query["focus"])
+    assert client.patch("/api/graph/topics/" + checked["reference_id"], json={"feedback": "accepted"}).status_code == 200
+    topics[:] = ["Retrieval-Augmented Generation"]
+    assert client.post("/api/records/" + saved["id"] + "/reread").status_code == 200
+    execute(client, saved["id"])
+    refreshed = client.get("/api/graph", params=query).json()
+    assert any(edge["target"] == canonical and edge["feedback"] == "accepted" for edge in refreshed["edges"])
 
 
 def test_historical_preview_version_and_other_resource_cannot_leak(client):

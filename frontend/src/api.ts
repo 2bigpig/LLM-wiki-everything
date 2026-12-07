@@ -87,13 +87,17 @@ export interface Recognition {
   links: { url: string; kind: string }[]; body: string; share_title?: string; warnings: string[]
   max_links: number; max_attachments: number; max_upload_mb: number
 }
-export interface GraphNode { id: string; kind: string; label: string; href: string }
+export interface GraphNode {
+  id: string; kind: string; label: string; href: string
+  full_label?: string; aliases?: string[]
+}
 export interface GraphEdge {
   id: string; source: string; target: string; kind: string; label: string; explanation: string
-  reference_id: string | null; evidence: { source_id: string; quote?: string; version: number; record_id: string }[]; feedback: string
+  reference_id: string | null; reference_ids?: string[]
+  evidence: { source_id: string; quote?: string; version: number; record_id: string }[]; feedback: string
 }
 export interface GraphData {
-  nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean
+  nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean; focus?: string
   limits: { nodes: number; edges: number; max_hops: number; hops: number }
 }
 export interface GraphDetail {

@@ -2,8 +2,9 @@
 
 from collections import deque
 from datetime import datetime
+from typing import NotRequired, TypedDict
 
-from sqlalchemy import Text, cast, func, or_, select
+from sqlalchemy import Text, case, cast, func, or_, select
 
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
@@ -22,17 +23,29 @@ from wiki_app.models import (
 )
 from wiki_app.modules.capture.evidence import active_source_ids, input_in_version, source_in_version
 from wiki_app.modules.capture.rules import digest
+from wiki_app.modules.capture.topic_aliases import CANONICAL_KEYS, TOPIC_KEYS, TOPIC_NAMES, topic_id
 from wiki_app.modules.knowledge.service import (
     contains_quote,
     current_page_content,
     current_page_source_ids,
+    title_key,
     wiki_citations,
 )
 from wiki_app.presentation import record_out
 
-from .labels import GRAPH_LABEL_LENGTH, clean_label, resource_fallback
+from .labels import clean_label, resource_fallback, short_label
 
 NODE_MODELS = {"record": Record, "resource": Resource, "topic": Topic, "wiki": WikiPage}
+TOPIC_NODE_KEYS = {topic_id(key): key for key in TOPIC_NAMES}
+
+
+class GraphNode(TypedDict):
+    id: str
+    kind: str
+    label: str
+    href: str
+    full_label: NotRequired[str]
+    aliases: NotRequired[list[str]]
 
 
 def valid_evidence(session, evidence: list[dict]) -> bool:
@@ -85,14 +98,17 @@ def active_record_filters(include_archived=False, since=None, until=None):
     return filters
 
 
-def node_data(session, node_id: str, include_archived=False, *, since=None, until=None):
+def node_data(session, node_id: str, include_archived=False, *, since=None, until=None) -> GraphNode | None:
     try:
         kind, identifier = node_id.split(":", 1)
         model = NODE_MODELS[kind]
     except (ValueError, KeyError):
         raise AppError("图谱节点类型无效。") from None
-    item = session.get(model, identifier)
-    if not item or kind == "record" and (item.deleted_at or item.archived and not include_archived):
+    key = TOPIC_NODE_KEYS.get(identifier) if kind == "topic" else None
+    item = session.get(model, identifier) if key is None else None
+    if item is None and key is None:
+        return None
+    if kind == "record" and (item.deleted_at or item.archived and not include_archived):
         return None
     if kind == "resource":
         references = select(CaptureInput.id).join(Record).where(
@@ -104,27 +120,45 @@ def node_data(session, node_id: str, include_archived=False, *, since=None, unti
         metadata = session.scalars(select(CapturePart.metadata_json).where(
             CapturePart.input_id.in_(references),
         ).order_by(CapturePart.fetched_at.desc().nulls_last(), CapturePart.id).limit(12))
-        title = next((label for part in metadata if (label := clean_label(part.get("title")))), "")
-        label = title or clean_label(item.label) or resource_fallback(item.url, item.kind)
-    if kind == "topic":
-        referenced = session.scalar(select(RecordTopic.id).join(Record).where(
-            RecordTopic.topic_id == identifier, RecordTopic.version == Record.version,
+        title = next((label for part in metadata if (
+            label := clean_label(part.get("title"), shorten=False, first_sentence=False)
+        )), "")
+        full_label = title or clean_label(item.label, shorten=False, first_sentence=False)
+        if not full_label and item.kind == "text":
+            full_label = clean_label(session.scalar(select(CaptureInput.text).where(
+                CaptureInput.id.in_(references),
+            ).limit(1)), shorten=False)
+        full_label = full_label or resource_fallback(item.url, item.kind, item.id)
+    elif kind == "topic":
+        # 旧别名节点仍可打开；即使库里只有旧别名，规范节点也使用确定的 ID。
+        key = key or CANONICAL_KEYS.get(item.name_key)
+        membership = Topic.name_key.in_(TOPIC_KEYS[key]) if key else RecordTopic.topic_id == identifier
+        referenced = session.scalar(select(RecordTopic.id).join(Topic).join(Record, Record.id == RecordTopic.record_id).where(
+            membership, RecordTopic.version == Record.version,
             RecordTopic.feedback != "ignored", RecordTopic.active.is_(True), *active_record_filters(include_archived, since, until)).limit(1))
         if not referenced:
             return None
-    if kind == "record":
-        topics = session.scalar(select(Analysis.topics).where(
-            Analysis.record_id == identifier, Analysis.version == item.version,
-        ).order_by(Analysis.created_at.desc(), Analysis.id).limit(1)) or []
-        title = clean_label(item.title, shorten=False)
-        topic = next((label for name in topics if (label := clean_label(name))), "")
-        label = (topic if not title or len(title) > GRAPH_LABEL_LENGTH else title) or clean_label(item.title) or "收藏记录"
-    elif kind == "topic":
-        label = clean_label(item.name) or "整理主题"
+        if key:
+            node_id = "topic:" + topic_id(key)
+        full_label = clean_label(TOPIC_NAMES[key][0] if key else item.name, shorten=False, first_sentence=False) or "整理主题"
+    elif kind == "record":
+        full_label = clean_label(item.title, shorten=False, first_sentence=False)
+        if not full_label:
+            topics = session.scalar(select(Analysis.topics).where(
+                Analysis.record_id == identifier, Analysis.version == item.version,
+            ).order_by(Analysis.created_at.desc(), Analysis.id).limit(1)) or []
+            topic = next((value for name in topics if (value := clean_label(name, shorten=False))), "")
+            full_label = topic or clean_label(item.content, shorten=False) or "收藏记录"
     elif kind == "wiki":
-        label = clean_label(item.title) or "知识页面"
+        full_label = clean_label(item.title, shorten=False, first_sentence=False) or "知识页面"
     href = f"/records/{identifier}" if kind == "record" else f"/wiki/{identifier}" if kind == "wiki" else ""
-    return {"id": node_id, "kind": kind, "label": label, "href": href}
+    label = short_label(full_label)
+    result: GraphNode = {"id": node_id, "kind": kind, "label": label, "href": href}
+    if label != full_label:
+        result["full_label"] = full_label
+    if key:
+        result["aliases"] = list(TOPIC_NAMES[key][1:])
+    return result
 
 
 def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
@@ -160,13 +194,18 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
             truncated = True
         return values[:maximum]
 
-    def topic_edge(link, record_id, source_node):
+    def topic_links():
+        return select(RecordTopic, Topic.name_key).join(Topic).where(
+            RecordTopic.active.is_(True), RecordTopic.feedback != "ignored",
+        ).order_by(RecordTopic.id)
+
+    def topic_edge(link, name_key, source_node):
         evidence = [{"source_id": sid} for sid in link.source_ids]
         if (evidence or link.scope != "record") and not valid_evidence(session, evidence):
             return None
-        if link.feedback == "ignored":
-            return None
-        return edge(source_node, "topic:" + link.topic_id, "topic", "主题归属",
+        key = CANONICAL_KEYS.get(name_key)
+        target = topic_id(key) if key else link.topic_id
+        return edge(source_node, "topic:" + target, "topic", "主题归属",
                     reference=link.id, evidence=evidence, feedback=link.feedback,
                     explanation="来自该收藏的主题整理；资源主题仅使用该来源的支持片段。")
 
@@ -183,10 +222,10 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                 CaptureInput.included.is_(True), CaptureInput.origin != "notes").order_by(CaptureInput.position)):
                 output.append(edge(node_id, "resource:" + item.resource_id, "capture", "收藏来源",
                                    reference=item.id, explanation="系统事实：这次收藏包含该内容资源。"))
-            for (link,) in rows(select(RecordTopic).where(
+            for link, name_key in rows(topic_links().where(
                 RecordTopic.record_id == identifier, RecordTopic.version == record.version,
-                RecordTopic.scope == "record", RecordTopic.active.is_(True))):
-                value = topic_edge(link, identifier, node_id)
+                RecordTopic.scope == "record")):
+                value = topic_edge(link, name_key, node_id)
                 if value:
                     output.append(value)
             citations, overflow = citation_rows(session, record_ids=[identifier])
@@ -221,22 +260,24 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                     output.append(edge("record:" + previous.id, target, "recapture", "再次收藏",
                                        explanation="系统事实：不同时间主动收藏了同一内容；不代表已确定个人动机。"))
                 previous = record
-            for (link,) in rows(select(RecordTopic).join(CaptureInput, CaptureInput.id == RecordTopic.scope).join(
+            for link, name_key in rows(topic_links().join(CaptureInput, CaptureInput.id == RecordTopic.scope).join(
                 Record, Record.id == RecordTopic.record_id).where(
-                CaptureInput.resource_id == identifier, RecordTopic.version == Record.version, RecordTopic.active.is_(True), *filters)):
-                value = topic_edge(link, link.record_id, node_id)
+                CaptureInput.resource_id == identifier, RecordTopic.version == Record.version, *filters)):
+                value = topic_edge(link, name_key, node_id)
                 if value:
                     output.append(value)
         elif kind == "topic":
-            for (link,) in rows(select(RecordTopic).join(Record).where(
-                RecordTopic.topic_id == identifier, RecordTopic.version == Record.version, RecordTopic.active.is_(True), *filters)):
+            key = TOPIC_NODE_KEYS.get(identifier)
+            membership = Topic.name_key.in_(TOPIC_KEYS[key]) if key else RecordTopic.topic_id == identifier
+            for link, name_key in rows(topic_links().join(Record, Record.id == RecordTopic.record_id).where(
+                membership, RecordTopic.version == Record.version, *filters)):
                 source_node = "record:" + link.record_id
                 if link.scope != "record":
                     item = session.get(CaptureInput, link.scope)
                     if not item:
                         continue
                     source_node = "resource:" + item.resource_id
-                value = topic_edge(link, link.record_id, source_node)
+                value = topic_edge(link, name_key, source_node)
                 if value:
                     output.append(value)
         else:
@@ -252,14 +293,30 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
         return output
 
     if focus:
-        if not node_data(session, focus, include_archived, since=since, until=until):
+        focused = node_data(session, focus, include_archived, since=since, until=until)
+        if not focused:
             raise AppError("图谱节点不存在或已归档。", "not_found", 404)
-        seeds = [focus]
+        seeds = [focused["id"]]
     elif q.strip():
         seeds = []
         per_kind = max(1, cap // 8)
         for kind, model in NODE_MODELS.items():
-            column = model.title if kind in ("record", "wiki") else model.label if kind == "resource" else model.name
+            if kind == "topic":
+                needle = title_key(q)
+                aliases = [Topic.name_key.in_(keys) for keys in TOPIC_KEYS.values()
+                           if any(needle in key for key in keys)]
+                identifier = case(*[(Topic.name_key.in_(keys), topic_id(key)) for key, keys in TOPIC_KEYS.items()],
+                                  else_=Topic.id).label("node_id")
+                referenced = select(RecordTopic.id).join(Record).where(
+                    RecordTopic.topic_id == Topic.id, RecordTopic.version == Record.version,
+                    RecordTopic.active.is_(True), RecordTopic.feedback != "ignored", *filters,
+                ).exists()
+                query = select(identifier).where(
+                    or_(Topic.name_key.contains(needle, autoescape=True), *aliases), referenced,
+                ).distinct().order_by(identifier)
+                seeds.extend("topic:" + value for (value,) in rows(query, per_kind))
+                continue
+            column = model.title if kind in ("record", "wiki") else model.label
             search = column.contains(q.strip(), autoescape=True)
             if kind == "record":
                 topics = select(cast(Analysis.topics, Text)).where(
@@ -280,7 +337,7 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
         seeds = ["record:" + identifier for (identifier,) in rows(select(Record.id).where(*filters).order_by(
             Record.created_at.desc(), Record.id).limit(cap), max(1, cap // 8))]
     queue = deque((seed, 0) for seed in seeds)
-    pending_edges = {}
+    pending_edges, topic_visual_edges = {}, {}
     while queue:
         if len(visited) >= cap * (hops + 1):
             truncated = True
@@ -302,9 +359,24 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
         if depth >= hops:
             continue
         for value in neighbors(node_id):
+            if value["id"] in pending_edges:
+                if value["kind"] != "topic":
+                    pending_edges[value["id"]] = value
+                continue
+            if value["kind"] == "topic":
+                # 合并显示时保留每条归属的 ID，供整组反馈校验使用。
+                key = (value["source"], value["target"], value["feedback"],
+                       frozenset(item["source_id"] for item in value["evidence"]))
+                if previous := topic_visual_edges.get(key):
+                    references = set(previous.get("reference_ids", [previous["reference_id"]]))
+                    references.add(value["reference_id"])
+                    previous["reference_ids"] = sorted(references)
+                    continue
             if len(pending_edges) >= edge_cap:
                 truncated = True
                 break
+            if value["kind"] == "topic":
+                topic_visual_edges[key] = value
             pending_edges[value["id"]] = value
             for endpoint in (value["source"], value["target"]):
                 if endpoint != node_id:
@@ -319,8 +391,11 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
         value["evidence"] = [{**item, "version": sources[item["source_id"]].version,
                               "record_id": sources[item["source_id"]].record_id}
                              for item in value["evidence"] if item["source_id"] in sources]
-    return {"nodes": list(nodes.values()), "edges": list(edges.values()), "truncated": truncated,
-            "limits": {"nodes": cap, "edges": edge_cap, "max_hops": settings.graph_max_hops, "hops": hops}}
+    result = {"nodes": list(nodes.values()), "edges": list(edges.values()), "truncated": truncated,
+              "limits": {"nodes": cap, "edges": edge_cap, "max_hops": settings.graph_max_hops, "hops": hops}}
+    if focus:
+        result["focus"] = seeds[0]
+    return result
 
 
 def node_detail(session, node_id: str, include_archived=False):

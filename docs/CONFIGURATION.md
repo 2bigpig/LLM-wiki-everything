@@ -74,16 +74,9 @@ npm --prefix frontend run dev
 .\.venv\Scripts\python.exe -m wiki_app.configuration compose up -d --no-deps ocr
 ```
 
-数据库需已启动，供推理时的 GPU 互斥锁使用。预下载输出实际模型名称与 PaddleOCR、PaddleX、Paddle 版本；健康接口就绪只说明服务启动，仍需使用图片测试推理。现有 `llm-wiki_ocr-models` 卷同时保留新旧权重，不删除卷，不影响 ASR、BGE 或业务数据。重启本地后端以刷新其配置快照。
+数据库需已启动，供推理时的 GPU 互斥锁使用。预下载输出实际模型名称与 PaddleOCR、PaddleX、Paddle 版本；健康接口就绪只说明服务启动，仍需使用图片测试推理。`llm-wiki_ocr-models` 卷保存当前模型，清理历史权重时保留配置指定的检测/识别模型，不删除整个卷。重启本地后端以刷新其配置快照。
 
-本机此次升级前的旧镜像已标记为 `llm-wiki-ocr:rollback-v5-20261123`。如需回退，先在 YAML 将两个模型恢复为 `PP-OCRv5_mobile_det`、`PP-OCRv5_mobile_rec`，再执行：
-
-```powershell
-docker tag llm-wiki-ocr:rollback-v5-20261123 llm-wiki-ocr:latest
-.\.venv\Scripts\python.exe -m wiki_app.configuration compose up -d --no-deps --no-build --pull never --force-recreate ocr
-```
-
-回退标记是本机保留镜像，其他机器需自行在升级前保留。基础 v6 small 仍只做文字检测与识别，不自动恢复复杂双栏、表格或公式结构；本次不引入版面分析模型。
+旧版本回退需要匹配的依赖、配置和权重：恢复对应代码与模型配置，重新构建、准备权重并创建OCR容器；不要依赖清理前的本机日期镜像标签。基础 v6 small 仍只做文字检测与识别，不自动恢复复杂双栏、表格或公式结构。
 
 ## 运行时模型配置（0003 起）
 

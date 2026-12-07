@@ -127,9 +127,12 @@ export default function GraphInspector(
                   : '内容探索'}
             </span>
             <h2 id="graph-detail-title">
-              {props.node?.label ||
+              {props.detail?.node.full_label || props.node?.full_label || props.node?.label ||
                 (props.edge ? relationTitle(props.edge) : '沿着联系，找到内容')}
             </h2>
+            {!!props.detail?.node.aliases?.length && (
+              <p className="graph-meta graph-aliases">别名 · {props.detail.node.aliases.join('、')}</p>
+            )}
           </div>
           {props.node || props.edge ? (
             <button

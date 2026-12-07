@@ -2,6 +2,51 @@ import { expect, test, type Page } from '@playwright/test'
 import type { Core } from 'cytoscape'
 import type { GraphData } from '../src/api'
 
+test('搜索收藏后聚焦并展开建议，从关系引文回到原文', async ({ page }, info) => {
+  const title = '证据验收：候选重排序 ' + info.project.name
+  let focusId = ''
+  for (const name of ['证据验收：旧资料', title]) {
+    const response = await page.request.post('/api/records', {
+      data: { title: name, content: 'Rerank 在召回后按相关性重新排序候选文档。' },
+    })
+    expect(response.status()).toBe(201)
+    const { id } = await response.json()
+    focusId = id
+    await expect.poll(async () => (await (await page.request.get('/api/records/' + id)).json()).status).toBe('completed')
+  }
+
+  await page.goto('/graph')
+  await page.getByRole('button', { name: '关系列表', exact: true }).click()
+  await page.getByLabel('搜索图谱').fill(title)
+  const searchResponse = page.waitForResponse(response => new URL(response.url()).searchParams.get('q') === title && response.ok())
+  await page.getByRole('button', { name: '查找', exact: true }).click()
+  await searchResponse
+  await page.locator(`[data-node-id="record:${focusId}"]`).click()
+  const inspector = page.getByRole('region', { name: '内容详情' })
+  const graphResponse = page.waitForResponse(response => new URL(response.url()).searchParams.has('focus') && response.ok())
+  await inspector.getByRole('button', { name: '以此为中心展开' }).click()
+  const result: GraphData = await (await graphResponse).json()
+  const relation = result.edges.find(edge => edge.kind === 'relation' && edge.feedback === 'suggested' && edge.evidence[0]?.quote)
+  expect(relation).toBeDefined()
+  if (!relation) throw new Error('验收收藏未生成可核对的关联')
+  if (info.project.name === 'mobile') await page.keyboard.press('Escape')
+
+  const group = page.getByRole('group', { name: '展开其他关系' }).getByRole('button', { name: /AI 建议/ })
+  const relationRow = page.locator(`[data-edge-id="${relation.id}"]`)
+  await expect(relationRow).toHaveCount(0)
+  await group.click()
+  await expect(group).toHaveAttribute('aria-pressed', 'true')
+  await relationRow.click()
+  await inspector.getByRole('tab', { name: '关联依据', exact: true }).click()
+  await expect(inspector).toContainText(relation.evidence[0].quote || '')
+  await expect(inspector).toContainText(`来源版本 v${relation.evidence[0].version}`)
+  await page.screenshot({ path: `../data/graph-overhaul/evidence-${info.project.name}.png`,
+    style: '.tst{visibility:hidden}' })
+  await inspector.getByRole('button', { name: '核对来源', exact: true }).first().click()
+  await expect(page).toHaveURL(new RegExp(`/records/[^#]+#source-${relation.evidence[0].source_id}$`))
+  await expect(page.locator(`[id="source-${relation.evidence[0].source_id}"]`)).toBeVisible()
+})
+
 // 只在测试中读取Cytoscape绑定的实例，生产代码不暴露调试入口。
 type GraphElement = HTMLElement & { _cyreg: { cy: Core } }
 
@@ -103,11 +148,14 @@ test('图谱增量刷新保留位置视角、邻居高亮与缩放标签', async
     node.emit('mouseout')
     const cleared = cy.$('.graph-focused').length === 0
     cy.zoom(0.2)
-    return { focused, neighbors, cleared, shape: node.style('shape'), fontThreshold: node.style('min-zoomed-font-size') }
+    const ordinary = cy.nodes().filter(item => item.id() !== node.id()).first()
+    return { focused, neighbors, cleared, shape: node.style('shape'),
+      anchorThreshold: node.style('min-zoomed-font-size'), ordinaryThreshold: ordinary.style('min-zoomed-font-size') }
   }, record.resource)
   expect(styles).toMatchObject({ focused: true, cleared: true, shape: 'ellipse' })
   expect(styles.neighbors).toBeGreaterThan(1)
-  expect(Number.parseFloat(styles.fontThreshold)).toBeGreaterThan(0)
+  expect(Number.parseFloat(styles.anchorThreshold)).toBe(0)
+  expect(Number.parseFloat(styles.ordinaryThreshold)).toBeGreaterThan(0)
 })
 
 test('详情旧响应隔离、失败重试与320px布局', async ({ page }, info) => {

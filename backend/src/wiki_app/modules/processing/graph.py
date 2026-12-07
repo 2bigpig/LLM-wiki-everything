@@ -195,6 +195,7 @@ def analyze_node(state: RunState):
         "每个要点必须引用给定 source_ids；AI 推断单独写 observations。"
         "标题和封面只是标识，未读取的音轨、图片或页面不能推测其内容；总结只覆盖实际提供的证据。"
         "可用 topic_evidence 为每个主题给出支持它的 source_ids；不要把混合输入的主题套给所有附件。"
+        "遇到同名异义，按原文能确认的领域写完整主题名，例如 Java（编程语言）或 Java（地理）。"
     )
     payload = {"purpose": record.purpose, "coverage": record.coverage}
     budget = llm.run_budget(run.id, "analyze")

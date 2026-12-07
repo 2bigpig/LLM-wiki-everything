@@ -1,4 +1,4 @@
-"""部署启动前运行一次：业务迁移、工作流检查点和队列各自初始化。"""
+"""部署启动前初始化业务表、检查点、队列，统一安装数据库注释。"""
 
 import asyncio
 import sys
@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from wiki_app import db
 from wiki_app.config import get_settings
+from wiki_app.db_comments import main as install_schema_comments
 from wiki_app.worker import app
 
 
@@ -39,6 +40,7 @@ def main():
         from wiki_app.queue_schema import upgrade_queue
 
         upgrade_queue(get_settings().postgres_dsn)
+    install_schema_comments()
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ npm --prefix frontend run dev
 
 Windows GPU 容器使用已告知的 Docker Desktop WSL2 后端，无需在 Ubuntu 中另装 Python 或模型。
 
-- PostgreSQL + pgvector：`127.0.0.1:5432`。当前复用本机已有的 PostgreSQL 16.14 镜像。
+- PostgreSQL + pgvector：`127.0.0.1:55432`。当前复用本机已有的 PostgreSQL 16.14 镜像。
 - OCR：`http://127.0.0.1:8101`，PaddleOCR 3.7.0 / PaddleX 3.7.2 / Paddle GPU 3.2.2，配套使用 `PP-OCRv6_small_det` 与 `PP-OCRv6_small_rec`。这是基础文字识别，不包含双栏阅读顺序恢复；单独升级与回退见 [配置说明](docs/CONFIGURATION.md#ocr-单服务升级与回退)。
 - ASR：`http://127.0.0.1:8102`，sherpa-onnx 2.0.3 / SenseVoiceSmall INT8 / Silero VAD / FFmpeg，CPU 4线程。
 - BGE-M3：`http://127.0.0.1:8103`，独立 CPU 容器，生成 1024 维向量。本地后端不需要安装 Torch 或 sentence-transformers。
@@ -229,7 +229,7 @@ llm_wiki_everything/
 
 `data/` 会保存上传原件、衍生文件、日志、便携工具及测试截图。前后端工作目录下产生的运行数据也会被忽略；源码中的 `src/data` 不会因为目录名而被排除。个人代理配置和协作过程记录留在本机。
 
-`deploy/Dockerfile.frontend` 与 `deploy/nginx.conf` 是早期保留的前端容器配置，当前默认启动链路未使用，其中的 `api` 容器地址也不适用于当前本地后端模式。当前前端按上文通过 Vite 启动。
+前端使用本地 Vite；`deploy/` 维护当前 OCR、ASR 与 BGE 模型服务。模型下载与加载验证统一使用 `scripts/prepare-models.ps1`。
 
 Docker 的 PostgreSQL 卷保存业务数据与执行状态，本地 `paths.data_dir` 保存原件和衍生文件。备份时两者需要一起保存；模型缓存可重新下载。日常停止用 `start-services.ps1 stop`，保留数据卷。不要使用带 `-v` 的 Compose down 命令。
 

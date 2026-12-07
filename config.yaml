@@ -39,7 +39,7 @@ services:
   model_http_port: 8100
 database:
   db_host: 127.0.0.1
-  db_port: 5432
+  db_port: 55432
   db_name: wiki
   db_user: wiki
   db_container_host: postgres
@@ -174,7 +174,7 @@ models:
   embedding_max_batch: 64
   embedding_max_text_chars: 100000
 processing:
-  max_upload_mb: 500
+  max_upload_mb: 2048
   max_media_minutes: 180
   max_video_frames: 8
   chunk_chars: 1600
@@ -224,9 +224,7 @@ logging:
   log_backup_count: 3
 tools:
   ffmpeg_download_url: https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
-  ocr_download_base_url: https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0
   model_download_timeout_seconds: 120
-  model_download_workers: 2
   ffmpeg_download_timeout_seconds: 300
 
 # 一个页面允许同时读取正文、音轨和图片；不会递归采集推荐、评论或外链。
