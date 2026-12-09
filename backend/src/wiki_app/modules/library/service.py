@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from wiki_app.errors import AppError, ModelOutputTruncated, ModelRequestUncertain
 from wiki_app.models import ModelCall, ProcessingRun, Record, Source, now
+from wiki_app.modules.graph.outbox import request_projection
 from wiki_app.schemas import RecordCreate, RecordEdit
 
 ACTIVE = ("queued", "running", "waiting_schedule", "stopping")
@@ -168,6 +169,7 @@ def edit_record(session: Session, record_id: str, data: RecordEdit) -> Record:
     private_notes = record.private_notes if data.private_notes is None else data.private_notes
     old_fields = (record.title, record.content, record.notes, record.purpose, record.private_notes)
     new_fields = (data.title, data.content, data.notes, data.purpose, private_notes)
+    graph_changed = old_fields[:4] != new_fields[:4]
     record.title, record.private_notes = data.title, private_notes
     if old_fields[1:4] != new_fields[1:4]:
         old_specs = input_specs(session, record)
@@ -222,6 +224,8 @@ def edit_record(session: Session, record_id: str, data: RecordEdit) -> Record:
             source.search_text = searchable(record.title + " " + source.text)
     if data.update_knowledge and (record.status == PENDING_UPDATE or "frozen_content" in record.source_edit):
         update_knowledge(session, record_id, record.version)
+    if graph_changed:
+        request_projection(session, "record", record.id, record.version, reason="record_edited")
     return record
 
 

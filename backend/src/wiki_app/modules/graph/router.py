@@ -10,6 +10,7 @@ from wiki_app import db
 from wiki_app.errors import AppError
 from wiki_app.models import Record, RecordTopic, Topic
 from wiki_app.modules.capture.topic_aliases import CANONICAL_KEYS, TOPIC_KEYS
+from wiki_app.modules.graph.outbox import request_projection
 from wiki_app.modules.graph.service import graph_data, node_detail, valid_evidence
 from wiki_app.schemas import InsightFeedback
 
@@ -76,4 +77,5 @@ def topic_feedback(link_id: str, data: TopicFeedback):
                 candidate.feedback = data.feedback
             # 反馈会改变图谱呈现，更新收藏时间戳供公共状态检查发现修订。
             record.updated_at = datetime.now(timezone.utc)
+            request_projection(session, "record", record.id, record.version, reason="topic_feedback")
         return {"id": link.id, "feedback": link.feedback}

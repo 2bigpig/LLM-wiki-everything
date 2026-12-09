@@ -31,6 +31,7 @@ from wiki_app.modules.capture.service import (
     input_out,
     input_specs,
 )
+from wiki_app.modules.graph.outbox import request_projection
 from wiki_app.modules.graph.service import valid_evidence
 from wiki_app.modules.knowledge.service import affected_wiki_ids, wiki_citations
 from wiki_app.modules.library.service import (
@@ -351,4 +352,6 @@ def relation_feedback(relation_id: str, data: RelationFeedback):
         if relation.feedback != data.feedback:
             relation.feedback = data.feedback
             session.get(Record, relation.record_id).updated_at = now()
+            request_projection(session, "record", relation.record_id, reason="relation_feedback")
+            request_projection(session, "record", relation.target_id, reason="relation_feedback")
         return {"id": relation.id, "feedback": relation.feedback}
