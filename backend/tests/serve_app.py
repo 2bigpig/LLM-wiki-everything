@@ -77,7 +77,41 @@ with db.engine.begin() as connection:
     if test_url:
         connection = connection.execution_options(schema_translate_map={None: schema})
     db.Base.metadata.create_all(connection)
-graph.llm.complete = fake_complete
+
+
+def complete_browser(run_id, stage, instruction, payload, schema):
+    if stage == "wiki":
+        for point in payload["analysis"]["points"]:
+            if point["text"] == "Rerank 在检索后对候选结果重新排序。保留面试复盘中的具体问题。":
+                response = fake_complete(run_id, stage, instruction, payload, schema).model_dump()
+                current = next((page for page in payload["existing_pages"] if page["title"] == "Rerank"), None)
+                response["pages"][0]["page_id"] = current["id"] if current else None
+                response["pages"].append({"title": "重排序评估", "sections": [{
+                    "heading": "评估方法", "content": "从同一份原文继续读重排序评估。", "source_ids": point["source_ids"],
+                }, {
+                    "heading": "导读", "content": "重排序发生在检索之后。下面会介绍如何评估它对排序的影响。",
+                    "source_ids": point["source_ids"],
+                }]})
+                return schema.model_validate(response)
+            linked = re.fullmatch(r"Rerank 关联验收 (desktop|mobile) ([0-9a-f-]{36})。", point["text"])
+            if linked:
+                return schema.model_validate({"pages": [{
+                    "title": f"候选重排序案例 {linked[1]}",
+                    "sections": [{"heading": "候选排序示例", "content": f"[Rerank](/wiki/{linked[2]})",
+                                  "source_ids": point["source_ids"]}],
+                }], "reason": ""})
+            match = re.fullmatch(r"原文响应测速 (desktop|mobile)。", point["text"])
+            if not match:
+                continue
+            return schema.model_validate({"pages": [{
+                "title": f"原文响应测速 {match[1]}",
+                "sections": [{"heading": "测速证据", "content": "核对这段原文。",
+                              "source_ids": point["source_ids"]}],
+            }], "reason": ""})
+    return fake_complete(run_id, stage, instruction, payload, schema)
+
+
+graph.llm.complete = complete_browser
 from wiki_app.modules.model_management import runtime as model_runtime  # noqa: E402
 
 # 仅浏览器进程注入响应；管理、凭据、修订和计量仍走产品接口。

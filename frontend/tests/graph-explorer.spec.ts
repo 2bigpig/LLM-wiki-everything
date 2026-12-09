@@ -212,11 +212,18 @@ test('F5与页面返回恢复节点位置、拖动结果及视角', async ({ pag
     const cy = (el as GraphElement)._cyreg.cy, node = cy.nodes().first()
     node.position({ x: node.position('x') + 70, y: node.position('y') + 55 }); node.emit('dragfree')
     cy.zoom(1.07); cy.pan({ x: 67, y: 43 })
+    window.addEventListener('pagehide', () => {
+      const { views } = JSON.parse(localStorage.getItem('everything.graph.layout.v1') || '{}')
+      sessionStorage.setItem('graph-reload-diagnostic', JSON.stringify({
+        views, width: cy.width(), height: cy.height(), zoom: cy.zoom(), pan: cy.pan(),
+      }))
+    }, { once: true })
   })
   const before = await snapshot(page)
   await page.reload()
   await page.getByRole('button', { name: '图形', exact: true }).click()
-  await expect.poll(() => snapshot(page)).toEqual(before)
+  const stored = await page.evaluate(() => sessionStorage.getItem('graph-reload-diagnostic'))
+  await expect.poll(() => snapshot(page), { message: `刷新前画布与已保存视角: ${stored}` }).toEqual(before)
   // 通过真实导航覆盖图谱组件的卸载和重新挂载。
   for (const name of ['内容', '知识图谱']) {
     const menu = page.getByRole('button', { name: '打开导航', exact: true })

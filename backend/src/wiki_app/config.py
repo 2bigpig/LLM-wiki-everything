@@ -26,7 +26,7 @@ MAX_LLM_OUTPUT_TOKENS = 1_000_000
 Positive = Annotated[int, Field(gt=0)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Port = Annotated[int, Field(ge=1, le=65535)]
-SECRET_KEYS = ("POSTGRES_PASSWORD", "LLM_API_KEY", "API_TOKEN", "MODEL_CREDENTIAL_KEY")
+SECRET_KEYS = ("POSTGRES_PASSWORD", "LLM_API_KEY", "API_TOKEN", "MODEL_CREDENTIAL_KEY", "NEO4J_PASSWORD")
 
 
 class UniqueLoader(yaml.SafeLoader):
@@ -264,6 +264,21 @@ class Graph(Section):
     graph_max_hops: Annotated[int, Field(ge=1, le=3)]
 
 
+class Neo4j(Section):
+    enabled: bool = False
+    host: str = "127.0.0.1"
+    port: Port = 57687
+    container_host: str = "neo4j"
+    container_port: Port = 7687
+    database: str = "neo4j"
+    user: str = "neo4j"
+    connect_timeout_seconds: Seconds = 5
+    max_connection_pool_size: Annotated[int, Field(ge=1, le=100)] = 20
+    batch_size: Annotated[int, Field(ge=1, le=5000)] = 500
+    projection_mode: Literal["disabled", "rebuild", "incremental", "shadow", "active"] = "disabled"
+    read_mode: Literal["postgres", "shadow", "neo4j"] = "postgres"
+
+
 class Review(Section):
     review_enabled: bool
     review_timezone: str
@@ -397,6 +412,7 @@ class PublicConfig(Section):
     model_management: ModelManagement
     capture: Capture
     graph: Graph
+    neo4j: Neo4j = Field(default_factory=Neo4j)
     review: Review
     services: Services
     database: Database
@@ -445,6 +461,7 @@ class Settings(PublicConfig):
     # 仅兼容旧 .env，开发阶段不再参与鉴权；后续使用独立用户登录与 RBAC。
     api_token: SecretStr = Field(default=SecretStr(""), exclude=True)
     model_credential_key: SecretStr = Field(default=SecretStr(""), exclude=True)
+    neo4j_password: SecretStr = Field(default=SecretStr(""), exclude=True)
 
     def __getattr__(self, name):
         # 兼容已有扁平调用，业务模块无需关心 YAML 如何分组。
@@ -490,6 +507,12 @@ class Settings(PublicConfig):
     @property
     def postgres_dsn(self) -> str:
         return self.database_url.replace("postgresql+psycopg://", "postgresql://", 1)
+
+    @property
+    def neo4j_uri(self) -> str:
+        host = self.neo4j.host if self.runtime == "host" else self.neo4j.container_host
+        port = self.neo4j.port if self.runtime == "host" else self.neo4j.container_port
+        return f"bolt://{host}:{port}"
 
     @staticmethod
     def http_url(host: str, port: int) -> str:

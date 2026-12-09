@@ -1,6 +1,8 @@
 """真实 PostgreSQL 旧数据升级与并发验收，仅操作随机 schema。"""
 
 import os
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -67,11 +69,11 @@ def native(monkeypatch, configure):
         get_settings.cache_clear()
 
 
-def test_legacy_data_backfill_keeps_ids_dates_and_citations(native):
+def test_legacy_data_backfill_keeps_ids_dates_and_citations(native, configure):
     engine, config = native
     command.upgrade(config, "0001")
     metadata = MetaData()
-    metadata.reflect(engine, only=["records", "sources", "attachments", "analyses", "processing_runs", "wiki_pages"])
+    metadata.reflect(engine, only=["records", "sources", "attachments", "analyses", "processing_runs", "wiki_pages", "wiki_revisions"])
     clock = datetime(2025, 1, 1, tzinfo=timezone.utc)
     # 以反射旧表写入，不让新 ORM 的额外列掩盖兼容性问题。
     with engine.begin() as connection:
@@ -96,13 +98,55 @@ def test_legacy_data_backfill_keeps_ids_dates_and_citations(native):
         connection.execute(metadata.tables["analyses"].insert().values(
             id="legacy-analysis", run_id="legacy-run", record_id="legacy-video", version=1,
             kind="learning", summary="旧分析", topics=["Rerank"], points=[], observations="", model="test", created_at=clock))
-        connection.execute(metadata.tables["wiki_pages"].insert().values(
-            id="legacy-wiki", title="旧 Wiki", title_key="旧wiki", generated="旧文本", personal="个人笔记",
-            version=1, source_ids=["legacy-source"], updated_at=clock))
+        for page_id, title, markdown in (("legacy-wiki", "旧 Wiki", "旧文本与[章节](/wiki/legacy-structured)"),
+                                         ("legacy-structured", "分段 Wiki", "保留章节深链")):
+            connection.execute(metadata.tables["wiki_pages"].insert().values(
+                id=page_id, title=title, title_key=title.casefold(), generated=markdown,
+                personal="个人笔记", version=1, source_ids=["legacy-source"], updated_at=clock))
+            connection.execute(metadata.tables["wiki_revisions"].insert().values(
+                id=page_id + "-rev", page_id=page_id, version=1, generated=markdown, personal="历史笔记",
+                source_ids=["legacy-source"], actor="system", change_note="旧修订", created_at=clock))
     command.upgrade(config, "head")
-    from wiki_app.modules.model_management.scheduling import prepare_schema
+    with engine.begin() as connection:
+        schema = connection.scalar(text("SELECT current_schema()"))
+        for name in ("wiki_pages", "wiki_revisions"):
+            connection.exec_driver_sql(f"ALTER TABLE {name} ADD COLUMN sections json")
+            connection.exec_driver_sql(f"""UPDATE {name}
+                SET sections = json_build_array(json_build_object('heading', '导读', 'content', generated,
+                                                                  'source_ids', source_ids))
+                WHERE id IN ('legacy-structured', 'legacy-structured-rev')""")
 
-    prepare_schema(db.engine)
+    configure(database={"db_options": f"-csearch_path={schema},pg_temp"})
+    migrate = [sys.executable, "-m", "wiki_app.migrate"]
+    subprocess.run(migrate, check=True, timeout=60)
+    with TestClient(app) as client:
+        paths = ["/api/wiki", "/api/wiki/legacy-wiki", "/api/wiki/legacy-structured",
+                 "/api/wiki/legacy-structured/revisions/1", "/api/wiki/legacy-wiki/citations/legacy-source",
+                 "/api/wiki/legacy-wiki/related", "/api/wiki/legacy-structured/related"]
+
+        def snapshot():
+            responses = [client.get(path) for path in paths]
+            assert all(response.status_code == 200 for response in responses)
+            return [response.json() for response in responses]
+
+        before = snapshot()
+        listing, legacy, structured, revision, citation, outgoing, incoming = before
+        assert listing["total"] == 2
+        assert all(item["evidence_count"] == 1 for item in listing["items"])
+        assert legacy["body"] == {"kind": "legacy", "markdown": "旧文本与[章节](/wiki/legacy-structured)",
+                                  "citation_ids": ["legacy-source"]}
+        assert outgoing["items"][0]["id"] == "legacy-structured"
+        assert outgoing["items"][0]["reasons"][0] == {"kind": "outgoing"}
+        assert incoming["items"][0]["id"] == "legacy-wiki"
+        assert incoming["items"][0]["reasons"][0] == {"kind": "incoming"}
+        assert structured["personal"] == "个人笔记" and structured["version"] == 1
+        assert structured["updated_at"] == clock.isoformat()
+        assert structured["body"]["sections"][0]["id"]
+        assert revision["personal"] == "历史笔记"
+        assert citation["text"] == "旧字幕引用保持不变"
+        assert client.get("/api/wiki", params={"q": "章节深链"}).json()["items"][0]["match"]["section_id"] == structured["body"]["sections"][0]["id"]
+        subprocess.run(migrate, check=True, timeout=60)
+        assert snapshot() == before
     with db.transaction() as session:
         record = session.get(Record, "legacy-video")
         assert record.created_at == clock and record.notes == "保留旧备注"

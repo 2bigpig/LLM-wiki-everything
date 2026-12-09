@@ -45,11 +45,31 @@ export interface Relation {
   evidence: { source_id: string; quote: string }[]
 }
 export interface WikiPage {
-  id: string; title: string; generated: string; personal: string; version: number
-  source_ids: string[]; updated_at: string; sources?: Source[]
-  repair?: {status: string; error: string | null; scheduled_for: string | null} | null
+  id: string; title: string; version: number; updated_at: string
+}
+export type WikiSummary = {
+  id: string; title: string; updated_at: string; excerpt: string | null
+  evidence_count: number; body_status: 'structured' | 'legacy' | 'empty'
+  match?: { section_id: string | null; heading: string | null; snippet: string; highlights?: [number, number][] } | null
+}
+export type WikiList = { items: WikiSummary[]; total: number; next_cursor: string | null }
+export type WikiTopic = { id: string; name: string; aliases: string[]; page_count: number;
+  unclassified: boolean; intro: string | null; excerpt: string | null }
+export type WikiTopics = { items: WikiTopic[]; unclassified: WikiTopic; readable_page_count: number }
+export type TopicCuration = { intro: string | null; landing_page_id: string | null;
+  questions: { question: string; page_ids: string[] }[] }
+export type WikiTopicDetail = WikiTopic & TopicCuration & { curation: TopicCuration | null; entry_titles: Record<string, string> }
+export type WikiBody = { kind: 'empty' } | { kind: 'legacy'; markdown: string; citation_ids: string[] } |
+  { kind: 'structured'; sections: { id: string; heading: string; paragraphs: {
+    id: string; markdown: string; citation_ids: string[]
+  }[] }[] }
+export type WikiCitation = Omit<Source, 'text'> & { source_id: string; href: string; processing_version: number }
+export type WikiRevisionSummary = { id: string; version: number; actor: string; created_at: string }
+export type WikiDetail = WikiPage & {
+  personal: string; body: WikiBody
   knowledge_status: 'current' | 'pending_update' | 'no_evidence'
-  revisions?: { id: string; version: number; actor: string; change_note: string; created_at: string }[]
+  repair: { status: string; error: string | null; scheduled_for: string | null } | null
+  evidence: { state: 'supported' | 'partial' | 'unavailable'; available_citation_count: number; citations: WikiCitation[] }
 }
 export interface RecordDetail extends RecordItem {
   previews: MediaPreview[]; preview_status: 'pending' | 'ready' | 'partial' | 'unavailable' | 'not_applicable'
@@ -155,7 +175,7 @@ export interface SearchHit {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public code = '') { super(message) }
+  constructor(message: string, public status: number, public code = '', public response?: Record<string, unknown>) { super(message) }
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -181,13 +201,13 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
           : response.status >= 500
             ? `服务暂时无法完成请求（${response.status}），请稍后重试。`
             : `请求失败（${response.status}）`
-    throw new ApiError(message, response.status, data.code)
+    throw new ApiError(message, response.status, data.code, data)
   }
   return response.json() as Promise<T>
 }
 
-export const post = <T>(path: string, body?: unknown) => api<T>(path, {
-  method: 'POST', body: body === undefined ? undefined : JSON.stringify(body),
+export const post = <T>(path: string, body?: unknown, options?: RequestInit) => api<T>(path, {
+  ...options, method: 'POST', body: body === undefined ? undefined : JSON.stringify(body),
 })
 
 export const knowledgeChangeLabels: Record<string, string> = {

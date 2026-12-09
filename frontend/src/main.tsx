@@ -68,6 +68,7 @@ const router = createBrowserRouter([
       { path: 'capture', element: <Capture />, errorElement: <RouteFailure /> },
       { path: 'records/:id', element: <RecordRoute />, errorElement: <RouteFailure /> },
       { path: 'wiki', element: <Wiki />, errorElement: <RouteFailure /> },
+      { path: 'wiki/topics/:topicId', element: <Wiki />, errorElement: <RouteFailure /> },
       { path: 'wiki/:id', element: <WikiRoute />, errorElement: <RouteFailure /> },
       { path: 'tasks', element: <Tasks />, errorElement: <RouteFailure /> },
       { path: 'settings', element: <Settings />, errorElement: <RouteFailure /> },

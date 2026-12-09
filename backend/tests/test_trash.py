@@ -41,13 +41,13 @@ def test_trash_manual_restore_and_purge(client, environment):
     assert not any(node["id"] == "record:" + first for node in graph["nodes"])
     assert client.get("/api/records/" + second).is_success
     mixed = client.get("/api/wiki/" + shared).json()
-    assert mixed["repair"]["status"] == "manual" and [s["id"] for s in mixed["sources"]] == [kept]
+    assert mixed["repair"]["status"] == "manual" and mixed["evidence"]["citations"] == []
     only = client.get("/api/wiki/" + single).json()
-    assert not only["generated"] and only["personal"] == "保留笔记"
+    assert only["body"] == {"kind": "empty"} and only["personal"] == "保留笔记"
     assert client.post("/api/wiki/" + shared + "/repair").json()["status"] == "queued"
     assert client.post("/api/trash/" + first + "/restore").is_success
     assert client.get(path).is_success and client.get("/api/wiki/" + shared).json()["repair"] is None
-    assert client.get("/api/wiki/" + single).json()["generated"] == "独有结论"
+    assert client.get("/api/wiki/" + single).json()["body"]["markdown"] == "独有结论"
     assert client.post(path + "/trash", json={"version": 3}).is_success
     entry = client.get("/api/trash").json()["items"][0]
     file = environment / "uploads/test-trash.txt"
@@ -61,6 +61,28 @@ def test_trash_manual_restore_and_purge(client, environment):
         trash.remove_files(session, 10)
     assert not file.exists()
     assert client.get("/api/trash").json()["total"] == 0
+
+
+def test_wiki_retains_only_independently_supported_passages(client):
+    first, _, removed, kept, shared, legacy, _ = seed(client)
+    with db.transaction() as session:
+        page = session.get(WikiPage, shared)
+        page.sections = [
+            {"heading": "RAG 导读", "content": "联合证据结论", "source_ids": [removed, kept]},
+            {"heading": "RAG 导读", "content": "独立证据结论", "source_ids": [kept]},
+        ]
+        page.generated = "联合证据结论\n\n独立证据结论"
+    path = f"/api/wiki/{shared}"
+    assert "联合证据结论" in client.get(path).text
+    assert client.get(f"/api/wiki/{legacy}").json()["body"]["markdown"] == "独有结论"
+    assert client.post(f"/api/records/{first}/trash", json={"version": 1}).is_success
+    for content in (client.get(path).text, client.get(path + "/export").text):
+        assert "独立证据结论" in content and "联合证据结论" not in content
+    assert client.get(f"/api/wiki/{legacy}").json()["body"] == {"kind": "empty"}
+    assert client.get(f"{path}/citations/{removed}").json()["code"] == "citation_unavailable"
+    assert client.get(f"{path}/citations/{kept}").json()["source_id"] == kept
+    assert client.post(f"/api/trash/{first}/restore").is_success
+    assert "联合证据结论" in client.get(path).text
 
 
 def test_incorrect_auto_repair_and_late_write(client, monkeypatch):
@@ -78,13 +100,14 @@ def test_incorrect_auto_repair_and_late_write(client, monkeypatch):
     monkeypatch.setattr(trash.llm, "request", restore_during_request)
     assert client.post(path + "/trash", json={"version": 1, "incorrect": True}).is_success
     trash.repair(shared)
-    assert client.get("/api/wiki/" + shared).json()["generated"] == "原生成结论"
+    assert client.get("/api/wiki/" + shared).json()["body"]["markdown"] == "原生成结论"
     monkeypatch.setattr(trash.llm, "request", answer)
     assert client.post(path + "/trash", json={"version": 3, "incorrect": True}).is_success
     trash.repair(shared)
     trash.repair(shared)
     wiki = client.get("/api/wiki/" + shared).json()
-    assert "剩余证据支持的结论" in wiki["generated"] and wiki["source_ids"] == [kept]
+    passage = wiki["body"]["sections"][0]["paragraphs"][0]
+    assert passage["markdown"] == "剩余证据支持的结论" and passage["citation_ids"] == [kept]
     assert wiki["personal"] == "个人笔记" and wiki["version"] == 2
     with db.SessionLocal() as session:
         assert session.get(WikiRepair, shared) is None

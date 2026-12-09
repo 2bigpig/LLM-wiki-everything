@@ -11,11 +11,14 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    func,
+    literal_column,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -178,6 +181,56 @@ class WikiPage(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
+class WikiPageIndex(Base):
+    __tablename__ = "wiki_page_index"
+    page_id: Mapped[str] = mapped_column(ForeignKey("wiki_pages.id", ondelete="CASCADE"), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    title_key: Mapped[str] = mapped_column(Text, index=True)
+    alias_key: Mapped[str | None] = mapped_column(Text, index=True)
+    search_text: Mapped[str] = mapped_column(Text)
+    __table_args__ = (
+        Index("ix_wiki_page_index_fts", func.to_tsvector(literal_column("'simple'"), search_text),
+              postgresql_using="gin").ddl_if(dialect="postgresql"),
+    )
+
+
+class WikiParagraphIndex(Base):
+    __tablename__ = "wiki_paragraph_index"
+    page_id: Mapped[str] = mapped_column(ForeignKey("wiki_page_index.page_id", ondelete="CASCADE"), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    section_id: Mapped[str | None] = mapped_column(Text)
+    heading: Mapped[str | None] = mapped_column(Text)
+    plain_text: Mapped[str] = mapped_column(Text)
+    search_text: Mapped[str] = mapped_column(Text)
+    __table_args__ = (
+        Index("ix_wiki_paragraph_index_fts", func.to_tsvector(literal_column("'simple'"), search_text),
+              postgresql_using="gin").ddl_if(dialect="postgresql"),
+    )
+
+
+class WikiParagraphDependency(Base):
+    __tablename__ = "wiki_paragraph_dependencies"
+    page_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Retain the dependency when the authority permanently deletes a source.
+    source_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    __table_args__ = (
+        ForeignKeyConstraint(("page_id", "position"), ("wiki_paragraph_index.page_id", "wiki_paragraph_index.position"),
+                             ondelete="CASCADE"),
+    )
+
+
+class WikiParagraphLink(Base):
+    __tablename__ = "wiki_paragraph_links"
+    page_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    target_page_id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
+    __table_args__ = (
+        ForeignKeyConstraint(("page_id", "position"), ("wiki_paragraph_index.page_id", "wiki_paragraph_index.position"),
+                             ondelete="CASCADE"),
+    )
+
+
 class WikiRepair(Base):
     """每个受影响页面一份待办，重新派发时以代号区分在途旧请求。"""
     __tablename__ = "wiki_repairs"
@@ -187,6 +240,23 @@ class WikiRepair(Base):
     revision_id: Mapped[str | None] = mapped_column(String(36))
     error: Mapped[str | None] = mapped_column(Text)
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class GraphProjectionEvent(Base):
+    """PostgreSQL 事务提交后的可重试图谱投影待办。"""
+
+    __tablename__ = "graph_projection_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    aggregate_kind: Mapped[str] = mapped_column(String(30), index=True)
+    aggregate_id: Mapped[str] = mapped_column(String(36), index=True)
+    aggregate_version: Mapped[int | None] = mapped_column(Integer)
+    event_kind: Mapped[str] = mapped_column(String(50))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
 
 class FileRemoval(Base):

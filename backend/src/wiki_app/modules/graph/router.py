@@ -29,7 +29,7 @@ def graph(focus: str | None = None, q: str = Query(default="", max_length=200),
     until = until.replace(tzinfo=timezone.utc) if until and until.tzinfo is None else until
     if since and until and since > until:
         raise AppError("开始时间不能晚于结束时间。")
-    with db.SessionLocal() as session:
+    with db.read_snapshot() as session:
         return graph_data(session, focus=focus, q=q, hops=hops,
                           kinds=kinds.split(",") if kinds else None,
                           since=since, until=until, include_archived=include_archived)
@@ -37,7 +37,7 @@ def graph(focus: str | None = None, q: str = Query(default="", max_length=200),
 
 @router.get("/graph/nodes/{kind}/{identifier}")
 def detail(kind: str, identifier: str, include_archived: bool = False):
-    with db.SessionLocal() as session:
+    with db.read_snapshot() as session:
         return node_detail(session, kind + ":" + identifier, include_archived)
 
 

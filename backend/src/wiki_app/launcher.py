@@ -58,6 +58,9 @@ def check_environment():
                       "review_batches", "review_cards", "review_preferences", "resource_review_states")
             names += ("model_connections", "managed_models", "model_revisions", "model_preferences",
                       "model_probes", "embedding_spaces", "source_vectors", "record_source_uses")
+            names += ("wiki_page_index", "wiki_paragraph_index", "wiki_paragraph_dependencies",
+                      "wiki_paragraph_links", "wiki_topic_metadata", "wiki_topic_memberships",
+                      "graph_projection_events")
             with connection.cursor() as cursor:
                 missing = []
                 for name in names:

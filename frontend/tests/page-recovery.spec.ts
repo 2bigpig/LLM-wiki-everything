@@ -43,8 +43,10 @@ test('提交返回前离开录入页，保存成功不会抢走当前页面', as
   await page.goto('/capture')
   let release!: () => void
   const hold = new Promise<void>((resolve) => { release = resolve })
+  let recordId = ''
   await page.route(/\/api\/captures$/, async (route) => {
     const response = await route.fetch()
+    recordId = (await response.json()).id
     await hold
     await route.fulfill({ response })
   })
@@ -65,8 +67,11 @@ test('提交返回前离开录入页，保存成功不会抢走当前页面', as
   const receipt = page.getByRole('link', { name: '查看记录', exact: true })
   await expect(receipt).toBeVisible()
   await expect(page.getByRole('heading', { name: /^内容/ })).toBeVisible()
+  expect(recordId).not.toBe('')
+  await expect(receipt).toHaveAttribute('href', `/records/${recordId}`)
   await receipt.click()
-  await expect(page.getByRole('heading', { name: '跨页面保存验收', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/records/${recordId}$`))
+  await expect(page.getByRole('heading', { name: '跨页面保存验收', level: 1, exact: true })).toBeVisible()
 })
 
 test('服务端已写入、响应未返回时刷新可找回保存回执', async ({ page }) => {

@@ -59,12 +59,13 @@ def analysis_out(analysis, original_version=None) -> dict:
     ), "original_version": original_version or analysis.version}
 
 
-def source_out(session, sources: list[Source]) -> list[dict]:
+def source_out(session, sources: list[Source], *, active=None, include_text=True) -> list[dict]:
     if not sources:
         return []
     ids = {s.record_id for s in sources}
     records = {r.id: r for r in session.scalars(select(Record).where(Record.id.in_(ids)))}
-    active = active_source_ids(session, [source.id for source in sources])
+    if active is None:
+        active = active_source_ids(session, [source.id for source in sources])
     readings = {(record_id, version): raw_version for record_id, version, raw_version in session.execute(
         select(ProcessingRun.record_id, ProcessingRun.version, func.max(ProcessingRun.original_version)).where(
             tuple_(ProcessingRun.record_id, ProcessingRun.version).in_({(s.record_id, s.version) for s in sources})
@@ -72,7 +73,9 @@ def source_out(session, sources: list[Source]) -> list[dict]:
     )}
     return [
         {
-            **columns(s, "id record_id version text locator method"),
+            **columns(s, "id record_id version locator method"),
+            **({"text": s.text} if include_text else {}),
+            "processing_version": records[s.record_id].version if s.id in active else s.version,
             "original_version": readings.get((s.record_id, s.version)) or s.version,
             "record_title": records[s.record_id].title,
             "stale": s.id not in active,

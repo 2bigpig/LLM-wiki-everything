@@ -10,6 +10,20 @@ graph:
   graph_max_edges: 500
   graph_default_hops: 1
   graph_max_hops: 3
+neo4j:
+  # 默认不启动；使用 start-services.ps1 up --profile neo4j 启用容器。
+  enabled: false
+  host: 127.0.0.1
+  port: 57687
+  container_host: neo4j
+  container_port: 7687
+  database: neo4j
+  user: neo4j
+  connect_timeout_seconds: 5
+  max_connection_pool_size: 20
+  batch_size: 500
+  projection_mode: disabled
+  read_mode: postgres
 review:
   # 每日检查仅补当天，不追补停机期间；偏好与反馈另存数据库。
   review_enabled: true

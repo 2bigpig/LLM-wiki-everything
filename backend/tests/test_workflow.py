@@ -81,8 +81,8 @@ def test_automatic_pipeline_provenance_and_repeat_safety(client, monkeypatch):
     graph.execute_run(run_id, saver)
     second, _ = save_and_run(client, "Rerank 能补充向量检索候选的相关性判断。")
     page = client.get("/api/wiki").json()["items"][0]
-    assert len(page["source_ids"]) == 2
-    assert page["version"] == 2
+    assert page["evidence_count"] == 2
+    assert client.get(f"/api/wiki/{page['id']}").json()["version"] == 2
     assert len(client.get("/api/records/" + second).json()["relations"]) == 1
     with db.SessionLocal() as session:
         assert session.scalar(select(func.count()).select_from(Analysis)) == 2
@@ -103,7 +103,8 @@ def test_record_edit_withdraws_current_edges_and_preserves_wiki_history(client, 
     assert client.put("/api/records/" + identifier, json=payload).status_code == 409
     assert all(edge["kind"] != "citation" for edge in client.get(graph_url).json()["edges"])
     wiki = client.get("/api/wiki/" + page_id).json()
-    assert wiki["sources"][0]["stale"] and wiki["sources"][0]["id"] == source_id
+    assert wiki["evidence"]["citations"] == []
+    assert client.get(f"/api/wiki/{page_id}/citations/{source_id}").status_code == 404
     updated = client.get("/api/records/" + identifier).json()
     assert updated["knowledge_update_required"] and len(updated["runs"]) == 1
     assert updated["pages"][0]["affected"] and updated["knowledge_diff"]["body"]["after"]
@@ -112,7 +113,8 @@ def test_record_edit_withdraws_current_edges_and_preserves_wiki_history(client, 
     assert confirmation.status_code == 200
     graph.execute_run(confirmation.json()["id"], InMemorySaver())
     wiki = client.get("/api/wiki/" + page_id).json()
-    assert wiki["source_ids"] and source_id not in wiki["source_ids"]
+    current_ids = {citation["source_id"] for citation in wiki["evidence"]["citations"]}
+    assert current_ids and source_id not in current_ids
     assert any(edge["kind"] == "citation" for edge in client.get(graph_url).json()["edges"])
     history = client.get("/api/wiki/" + page_id + "/revisions/1").json()
     assert source_id in history["source_ids"]
@@ -143,20 +145,20 @@ def test_wiki_current_sections_follow_crud_and_history_remains_available(client,
         ]}), second_run, sources, {page.id: page.version})
 
     path = "/api/wiki/" + identifier
-    assert "有独立验证依据的结论" in client.get(path).json()["generated"]
+    assert "有独立验证依据的结论" in client.get(path).text
     result = client.post("/api/records/" + first + "/trash", json={"version": 1})
     assert result.is_success, result.text
-    page = client.get(path).json()
-    assert page["knowledge_status"] == "pending_update"
-    assert "被撤回的结论" not in page["generated"]
-    assert "有独立验证依据的结论" in page["generated"]
+    page = client.get(path)
+    assert page.json()["knowledge_status"] == "pending_update"
+    assert "被撤回的结论" not in page.text
+    assert "有独立验证依据的结论" in page.text
     assert "被撤回的结论" in client.get(path + "/revisions/1").json()["generated"]
     assert "被撤回的结论" not in client.get(path + "/export").text
     graph_response = client.get("/api/graph", params={"focus": "wiki:" + identifier}).json()
     assert [item["source_id"] for edge in graph_response["edges"] if edge["kind"] == "citation"
             for item in edge["evidence"]] == [refs[1]]
     assert client.post("/api/trash/" + first + "/restore").is_success
-    assert "被撤回的结论" in client.get(path).json()["generated"]
+    assert "被撤回的结论" in client.get(path).text
 
 
 def test_invalid_optional_relation_does_not_block_wiki(client, monkeypatch):
@@ -250,7 +252,7 @@ def test_wiki_reuses_page_by_verified_relation_when_topic_title_changes(client, 
     save_and_run(client, "Rerank 版本补充：限制候选项数量可以降低运行成本。")
     assert seen == [[], [original["id"]]]
     pages = client.get("/api/wiki").json()["items"]
-    assert len(pages) == 1 and pages[0]["id"] == original["id"] and len(pages[0]["source_ids"]) == 2
+    assert len(pages) == 1 and pages[0]["id"] == original["id"] and pages[0]["evidence_count"] == 2
 
 
 def test_wiki_uses_a_compact_draft_after_confirmed_truncation(client, monkeypatch):
@@ -304,7 +306,8 @@ def test_no_key_preserves_extraction_then_resumes(client, monkeypatch):
 def test_wiki_personal_edit_survives_ai_update_and_restore(client, monkeypatch):
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     save_and_run(client)
-    page = client.get("/api/wiki").json()["items"][0]
+    page_id = client.get("/api/wiki").json()["items"][0]["id"]
+    page = client.get(f"/api/wiki/{page_id}").json()
     response = client.put(
         f"/api/wiki/{page['id']}",
         json={"version": page["version"], "personal": "我在面试里没解释清楚。"},
@@ -319,11 +322,16 @@ def test_wiki_personal_edit_survives_ai_update_and_restore(client, monkeypatch):
     save_and_run(client, "Rerank 的计算成本需要结合候选数量评估。")
     updated = client.get(f"/api/wiki/{page['id']}").json()
     assert updated["personal"] == "我在面试里没解释清楚。" and updated["version"] == 3
-    restored = client.post(
-        f"/api/wiki/{page['id']}/restore", json={"version": 3, "revision": 2}
-    ).json()
+    restore_url = f"/api/wiki/{page['id']}/restore"
+    request = {"version": 3, "revision": 2}
+    preview = client.post(restore_url + "/preview", json=request)
+    assert preview.is_success, preview.text
+    response = client.post(restore_url, json={**request, "token": preview.json()["token"]})
+    assert response.is_success, response.text
+    restored = response.json()
     assert restored["version"] == 4 and restored["personal"] == updated["personal"]
-    assert len(client.get(f"/api/wiki/{page['id']}").json()["revisions"]) == 4
+    assert "revisions" not in client.get(f"/api/wiki/{page['id']}").json()
+    assert len(client.get(f"/api/wiki/{page['id']}/revisions").json()["items"]) == 4
     exported = client.get(f"/api/wiki/{page['id']}/export")
     assert "我在面试里没解释清楚" in exported.text and "来源索引" in exported.text
 
@@ -497,8 +505,11 @@ def test_wiki_without_remaining_evidence_waits_or_retires(client, monkeypatch, e
     monkeypatch.setattr(graph.llm, "complete", fake_complete)
     identifier, _ = save_and_run(client)
     record_url = f"/api/records/{identifier}"
-    page = client.get("/api/wiki").json()["items"][0]
-    page_url = f"/api/wiki/{page['id']}"
+    page_id = client.get("/api/wiki").json()["items"][0]["id"]
+    page_url = f"/api/wiki/{page_id}"
+    page = client.get(page_url).json()
+    first_revision = client.get(page_url + "/revisions/1").json()
+    assert first_revision["source_ids"] == [row["source_id"] for row in page["evidence"]["citations"]]
     personal = client.put(page_url, json={"version": page["version"], "personal": "我的独立笔记"}).json()
 
     def fetch(url):
@@ -518,13 +529,14 @@ def test_wiki_without_remaining_evidence_waits_or_retires(client, monkeypatch, e
     result = client.get(page_url).json()
     assert result["personal"] == personal["personal"]
     if error:
-        assert result["knowledge_status"] == "pending_update" and not result["generated"]
-        assert client.get(page_url + "/revisions/1").json()["generated"] == page["generated"]
+        assert result["knowledge_status"] == "pending_update"
         assert client.get(record_url).json()["runs"][0]["error"]
     else:
-        assert result["knowledge_status"] == "no_evidence" and not result["generated"] and not result["source_ids"]
-        assert result["revisions"][0]["actor"] == "system"
-    assert client.get(page_url + "/revisions/1").json()["source_ids"] == page["source_ids"]
+        assert result["knowledge_status"] == "no_evidence"
+        assert client.get(page_url + "/revisions").json()["items"][0]["actor"] == "system"
+    assert result["body"] == {"kind": "empty"} and not result["evidence"]["citations"]
+    history = client.get(page_url + "/revisions/1").json()
+    assert history["generated"] == first_revision["generated"] and history["source_ids"] == first_revision["source_ids"]
 
 
 def test_edit_while_running_and_repeated_save_confirm_latest_only(client, monkeypatch):
@@ -570,6 +582,8 @@ def test_punctuation_edit_preserves_wiki_source_and_first_queued_run(client, mon
     url = f"/api/records/{record_id}"
     detail = client.get(url).json()
     page = client.get("/api/wiki").json()["items"][0]
+    citation = client.get(f"/api/wiki/{page['id']}").json()["evidence"]["citations"][0]
+    original_source_url = "/api/sources/" + citation["source_id"]
     calls.clear()
 
     def edit(path, current):
@@ -584,13 +598,13 @@ def test_punctuation_edit_preserves_wiki_source_and_first_queued_run(client, mon
     assert current["analyses"][0]["original_version"] == current["runs"][0]["original_version"] == 1
     assert [run["id"] for run in current["runs"]] == [run_id]
     assert client.get("/api/wiki").json()["items"][0] == page
-    assert client.get("/api/sources/" + page["source_ids"][0]).json()["text"] == text
+    assert client.get(original_source_url).json()["text"] == text
     assert calls == []
     explicit = client.post(url + "/reread").json()
     assert explicit["version"] == explicit["original_version"] == 2
     graph.execute_run(explicit["id"], InMemorySaver())
     assert client.get(url).json()["analyses"][0]["original_version"] == 2
-    assert client.get("/api/sources/" + page["source_ids"][0]).json()["text"] == text
+    assert client.get(original_source_url).json()["text"] == text
 
     waiting = client.post("/api/records", json={"content": "周末准备。"}).json()
     waiting_url = "/api/records/" + waiting["id"]

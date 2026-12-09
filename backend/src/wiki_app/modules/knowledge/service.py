@@ -2,6 +2,8 @@
 
 import re
 import unicodedata
+from collections import Counter
+from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import cast, func, select, true, update
 from sqlalchemy.dialects.postgresql import JSONB
@@ -10,8 +12,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from wiki_app.errors import AppError
-from wiki_app.models import Relation, Source, WikiPage, WikiRevision, now
+from wiki_app.models import Relation, Source, WikiPage, WikiRevision, new_id, now
 from wiki_app.modules.capture.evidence import active_source_ids, source_in_version
+from wiki_app.modules.knowledge.discovery import sync_page_index
 from wiki_app.schemas import RelationDraft, WikiDraft
 
 
@@ -42,23 +45,75 @@ def affected_wiki_ids(session, record_id, version):
     return list(session.scalars(citations))
 
 
-def wiki_knowledge_status(page, current_ids):
-    if set(page.source_ids) - current_ids:
-        return "pending_update"
-    if not page.source_ids:
-        return "no_evidence"
-    return "current"
+def section_ids(page_id, sections):
+    counts = Counter()
+    result = []
+    for section in sections:
+        heading = section["heading"]
+        section_id = uuid5(NAMESPACE_URL, f"wiki:{page_id}:heading:{heading}").hex
+        signature = (heading, section["content"], tuple(sorted(set(section["source_ids"]))))
+        counts[signature] += 1
+        paragraph_id = uuid5(NAMESPACE_URL, f"wiki:{page_id}:paragraph:{signature!r}:{counts[signature]}").hex
+        result.append({**section, "section_id": section.get("section_id", section_id),
+                       "id": section.get("id", paragraph_id)})
+    return result
+
+
+def valid_section(section):
+    return (isinstance(section, dict) and isinstance(section.get("heading"), str)
+            and isinstance(section.get("content"), str) and bool(section["content"].strip())
+            and isinstance(section.get("source_ids"), list) and bool(section["source_ids"])
+            and all(isinstance(sid, str) and sid for sid in section["source_ids"]))
 
 
 def current_sections(page, active):
-    """章节必须保留其全部依赖，不能凭剩下一条引用继续展示整段结论。"""
-    return [section for section in page.sections or [] if set(section["source_ids"]) <= active]
+    """只有每条依赖都有效，段落才能成为当前正文。"""
+    return [section for section in page.sections or []
+            if valid_section(section) and set(section["source_ids"]) <= active]
+
+
+def current_body(page, active):
+    if page.sections is None and page.generated.strip() and page.source_ids and set(page.source_ids) <= active:
+        return {"kind": "legacy", "markdown": page.generated, "citation_ids": list(dict.fromkeys(page.source_ids))}
+    visible = current_sections(page, active)
+    if not visible:
+        return {"kind": "empty"}
+    grouped = {}
+    for section in section_ids(getattr(page, "page_id", page.id), visible):
+        group = grouped.setdefault(section["section_id"], {
+            "id": section["section_id"], "heading": section["heading"], "paragraphs": [],
+        })
+        group["paragraphs"].append({"id": section["id"], "markdown": section["content"],
+                                    "citation_ids": list(dict.fromkeys(section["source_ids"]))})
+    return {"kind": "structured", "sections": list(grouped.values())}
+
+
+def body_citations(body):
+    if body["kind"] == "legacy":
+        return body["citation_ids"]
+    return list(dict.fromkeys(sid for section in body.get("sections", [])
+                              for paragraph in section["paragraphs"] for sid in paragraph["citation_ids"]))
 
 
 def current_page_source_ids(page, active):
-    if set(page.source_ids) <= active:
-        return set(page.source_ids)
+    if page.sections is None:
+        return set(page.source_ids) if page.generated.strip() and set(page.source_ids) <= active else set()
     return {sid for section in current_sections(page, active) for sid in section["source_ids"]}
+
+
+def evidence_state(page, body, active):
+    if body["kind"] == "empty":
+        return "unavailable"
+    if set(page.source_ids) - active or (page.sections is not None and
+                                        len(current_sections(page, active)) != len(page.sections)):
+        return "partial"
+    return "supported"
+
+
+def wiki_knowledge_status(page, state):
+    if state == "supported":
+        return "current"
+    return "pending_update" if page.source_ids else "no_evidence"
 
 
 def render_sections(sections, allowed_sources):
@@ -80,13 +135,15 @@ def render_sections(sections, allowed_sources):
 
 
 def current_page_content(session, page, active):
-    if not page.source_ids:
-        return ""
-    if set(page.source_ids) <= active:
-        return page.generated
+    if page.sections is None:
+        return page.generated if current_page_source_ids(page, active) else ""
     sections = current_sections(page, active)
     ids = {sid for section in sections for sid in section["source_ids"]}
-    sources = {s.id: s for s in session.scalars(select(Source).where(Source.id.in_(ids)))} if ids else {}
+    if not ids:
+        return ""
+    sources = {source.id: source for source in session.execute(
+        select(Source.id, Source.record_id).where(Source.id.in_(ids)),
+    )}
     return render_sections(sections, sources)[0]
 
 
@@ -210,10 +267,12 @@ def apply_wiki(
         if extra:
             allowed_sources = {**allowed_sources, **{s.id: s for s in session.scalars(
                 select(Source).where(Source.id.in_(extra)))}}
+    page_id = page.id if page else new_id()
+    sections = section_ids(page_id, sections)
     generated, source_ids = render_sections(sections, allowed_sources)
     if page:
         expected = writable_wiki_version(session, page, expected_versions[page.id])
-        if page.generated == generated and page.source_ids == source_ids:
+        if page.generated == generated and page.source_ids == source_ids and page.sections == sections:
             return page
         changed = session.execute(
             update(WikiPage)
@@ -231,6 +290,7 @@ def apply_wiki(
         session.refresh(page)
     else:
         page = WikiPage(
+            id=page_id,
             title=draft.title.strip(),
             title_key=title_key(draft.title),
             generated=generated,
@@ -241,6 +301,7 @@ def apply_wiki(
         )
         session.add(page)
         session.flush()
+    sync_page_index(session, page)
     snapshot(session, page, "ai", "依据新资料综合更新；个人笔记保持独立。", run_id)
     return page
 
@@ -263,6 +324,7 @@ def retire_wiki(session, page_id, expected, run_id):
     if changed.rowcount != 1:
         raise AppError("Wiki 在更新期间被修改，请重试。", "version_conflict", 409)
     page = session.get(WikiPage, page_id, populate_existing=True)
+    sync_page_index(session, page)
     snapshot(session, page, "system", WITHDRAWN_NOTE, run_id)
 
 
@@ -291,6 +353,7 @@ def restore_withdrawn_pages(session, record_id):
         page.generated, page.source_ids, page.sections = previous.generated, previous.source_ids, previous.sections
         page.version += 1
         page.updated_at = now()
+        sync_page_index(session, page)
         snapshot(session, page, "system", "恢复收藏后，原引用全部重新有效。")
 
 
@@ -311,33 +374,26 @@ def edit_personal(session: Session, page_id: str, version: int, personal: str) -
     return page
 
 
-def restore_page(session: Session, page_id: str, version: int, revision: int) -> WikiPage:
-    previous = session.scalar(
-        select(WikiRevision).where(
-            WikiRevision.page_id == page_id,
-            WikiRevision.version == revision,
-        )
-    )
-    if not previous:
-        raise AppError("历史版本不存在。", "not_found", 404)
-    changed = session.execute(
-        update(WikiPage)
-        .where(
-            WikiPage.id == page_id,
-            WikiPage.version == version,
-        )
-        .values(
-            generated=previous.generated,
-            personal=previous.personal,
-            source_ids=previous.source_ids,
-            sections=previous.sections,
-            version=version + 1,
-            updated_at=now(),
-        )
-        .execution_options(synchronize_session=False)
-    )
-    if changed.rowcount != 1:
-        raise AppError("页面已更新，请刷新后再恢复。", "version_conflict", 409)
-    page = session.get(WikiPage, page_id, populate_existing=True)
-    snapshot(session, page, "restore", f"从第 {revision} 版恢复。")
-    return page
+def backfill_section_ids(engine, batch_size=100):
+    for model in (WikiPage, WikiRevision):
+        after = ""
+        with Session(engine) as session:
+            end = session.scalar(select(func.max(model.id)))
+        while end and after < end:
+            with Session(engine) as session, session.begin():
+                if engine.dialect.name == "sqlite":
+                    session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                rows = list(session.scalars(select(model).where(model.id > after, model.id <= end)
+                                            .order_by(model.id).limit(batch_size).with_for_update()))
+                if not rows:
+                    break
+                for row in rows:
+                    if not isinstance(row.sections, list) or not all(map(valid_section, row.sections)):
+                        continue
+                    sections = section_ids(getattr(row, "page_id", row.id), row.sections)
+                    if sections != row.sections:
+                        values = {"sections": sections}
+                        if model is WikiPage:
+                            values["updated_at"] = row.updated_at
+                        session.execute(update(model).where(model.id == row.id).values(**values))
+                after = rows[-1].id

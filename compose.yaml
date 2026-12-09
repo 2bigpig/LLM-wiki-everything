@@ -19,6 +19,24 @@ services:
       timeout: ${WIKI_PG_HEALTH_TIMEOUT}s
       retries: ${WIKI_PG_HEALTH_RETRIES}
     restart: unless-stopped
+  neo4j:
+    image: neo4j:5.28-community
+    profiles: ["neo4j"]
+    environment:
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD}"
+      NEO4J_PASSWORD: "${NEO4J_PASSWORD}"
+      NEO4J_server_bolt_listen__address: ":${WIKI_NEO4J_INTERNAL_PORT}"
+      NEO4J_server_http_enabled: "false"
+    ports:
+      - "${WIKI_NEO4J_BIND_HOST}:${WIKI_NEO4J_PORT}:${WIKI_NEO4J_INTERNAL_PORT}"
+    volumes:
+      - neo4j:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$$NEO4J_PASSWORD\" 'RETURN 1' >/dev/null"]
+      interval: ${WIKI_PG_HEALTH_INTERVAL}s
+      timeout: ${WIKI_PG_HEALTH_TIMEOUT}s
+      retries: ${WIKI_PG_HEALTH_RETRIES}
+    restart: unless-stopped
   bge:
     image: llm-wiki-bge:local
     build:
@@ -46,4 +64,5 @@ services:
     restart: unless-stopped
 volumes:
   postgres:
+  neo4j:
   embeddings:

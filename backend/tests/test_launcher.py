@@ -64,6 +64,22 @@ def test_missing_tables_only_suggests_migration(environment, monkeypatch, checke
     assert all(call.args[0] == "SELECT to_regclass(%s)" for call in cursor.execute.call_args_list)
 
 
+@pytest.mark.parametrize("table", [
+    "wiki_page_index", "wiki_paragraph_index", "wiki_paragraph_dependencies",
+    "wiki_paragraph_links", "wiki_topic_metadata", "wiki_topic_memberships",
+])
+def test_missing_wiki_table_suggests_migration(monkeypatch, checked_environment, table):
+    monkeypatch.setattr(get_settings().services, "api_port", 0)
+    connection = MagicMock()
+    cursor = connection.__enter__.return_value.cursor.return_value.__enter__.return_value
+    cursor.fetchone.side_effect = lambda: (
+        None if cursor.execute.call_args.args[1][0] == table else "existing",
+    )
+    monkeypatch.setattr(psycopg, "connect", MagicMock(return_value=connection))
+    with pytest.raises(RuntimeError, match=rf"{table}.*-Service migrate"):
+        launcher.check_environment()
+
+
 def test_api_failure_never_starts_worker(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(get_settings().services, "api_port", free_port())
     marker = tmp_path / "worker-started"

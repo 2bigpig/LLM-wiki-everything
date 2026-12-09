@@ -42,6 +42,16 @@ def transaction() -> Generator[Session, None, None]:
         yield session
 
 
+@contextmanager
+def read_snapshot() -> Generator[Session, None, None]:
+    with SessionLocal() as session:
+        if session.get_bind().dialect.name == "postgresql":
+            session.connection(execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True})
+        else:
+            session.connection().exec_driver_sql("BEGIN")
+        yield session
+
+
 def get_session() -> Generator[Session, None, None]:
     with SessionLocal() as session:
         yield session
@@ -56,6 +66,7 @@ def prepare_runtime_schema(engine):
         CaptureInsight,
         CapturePart,
         FileRemoval,
+        GraphProjectionEvent,
         ModelCall,
         ModelPreferences,
         ProcessingRun,
@@ -66,9 +77,14 @@ def prepare_runtime_schema(engine):
         TokenBudgetAlert,
         TokenBudgetApproval,
         WikiPage,
+        WikiPageIndex,
+        WikiParagraphDependency,
+        WikiParagraphIndex,
+        WikiParagraphLink,
         WikiRepair,
         WikiRevision,
     )
+    from wiki_app.modules.knowledge.topics import WIKI_TOPIC_TABLES
 
     targets = {ModelPreferences: ("llm_schedule",), ProcessingRun: ("llm_admitted_at", "scheduled_for", "original_version"),
                CaptureInsight: ("llm_admitted_at", "scheduled_for"), RecordPreview: ("generation_revision",),
@@ -79,7 +95,9 @@ def prepare_runtime_schema(engine):
             connection.exec_driver_sql("SELECT pg_advisory_xact_lock(81020261121)")
         namespace = connection.scalar(text("SELECT current_schema()")) if connection.dialect.name == "postgresql" else None
         # PostgreSQL search_path 会回退 public；必须在当前schema显式检查/建表，避免测试或租户串库。
-        for model in (RecordPreview, TokenBudgetApproval, TokenBudgetAlert, CapturePart, RecordSourceUse, WikiRepair, FileRemoval):
+        for model in (RecordPreview, TokenBudgetApproval, TokenBudgetAlert, CapturePart, RecordSourceUse, WikiRepair,
+                      FileRemoval, GraphProjectionEvent, WikiPageIndex, WikiParagraphIndex, WikiParagraphDependency,
+                      WikiParagraphLink, *WIKI_TOPIC_TABLES):
             if not inspect(connection).has_table(model.__tablename__, schema=namespace):
                 if namespace:
                     connection = connection.execution_options(schema_translate_map={None: namespace})

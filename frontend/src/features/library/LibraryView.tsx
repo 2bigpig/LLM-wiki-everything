@@ -8,7 +8,8 @@ import {
   statusLabels,
   type RecordItem,
   type Reviews,
-  type WikiPage,
+  type WikiList,
+  type WikiSummary,
 } from '../../api'
 import { readTabDraft, useAppState, writeTabDraft } from '../../state'
 import { Picker } from '../../components/bencho/picker/Picker'
@@ -24,7 +25,7 @@ export default function LibraryView() {
   const { refreshVersion } = useAppState()
 
   const records = useLiveValue<RecordItem[]>([])
-  const pages = useLiveValue<WikiPage[]>([])
+  const pages = useLiveValue<WikiSummary[]>([])
   const total = useLiveValue(0)
   const wikiCount = useLiveValue(0)
   const location = useLocation()
@@ -70,7 +71,7 @@ export default function LibraryView() {
       })
       const [data, wiki, reviews] = await Promise.all([
         api<{ items: RecordItem[]; total: number }>('/records?' + params, options),
-        api<{ items: WikiPage[] }>('/wiki', options).catch(() => null),
+        api<WikiList>('/wiki?limit=4&sort=updated', options).catch(() => null),
         api<Reviews>('/reviews', options).catch(() => null),
       ])
       if (controller.signal.aborted) return
@@ -78,8 +79,8 @@ export default function LibraryView() {
       records.current = data.items
       total.current = data.total
       if (wiki) {
-        wikiCount.current = wiki.items.length
-        pages.current = wiki.items.slice(0, 4)
+        wikiCount.current = wiki.total
+        pages.current = wiki.items
       }
       error.current = ''
     } catch (e) {
@@ -409,7 +410,7 @@ export default function LibraryView() {
                 <span>
                   {page.title}
                   <small>
-                    {page.source_ids.length} 份来源 · v{page.version}
+                    {page.evidence_count} 份有效证据
                   </small>
                 </span>
                 <Icon name="arrow" size={15} />

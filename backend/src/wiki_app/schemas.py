@@ -52,11 +52,6 @@ class WikiEdit(BaseModel):
     personal: str = Field(max_length=100_000)
 
 
-class WikiRestore(BaseModel):
-    version: int = Field(ge=0)
-    revision: int = Field(ge=1)
-
-
 class RelationFeedback(BaseModel):
     feedback: Literal["accepted", "ignored", "suggested"]
 

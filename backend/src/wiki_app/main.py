@@ -18,6 +18,7 @@ from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import AppError
 from wiki_app.integrations.ego_monitor import EgoConnectionMonitor
+from wiki_app.integrations.neo4j import close_driver
 from wiki_app.logging_config import configure_logging
 from wiki_app.models import ProcessingRun, Record, Relation, WikiPage
 from wiki_app.modules.capture.router import router as capture_router
@@ -52,6 +53,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await monitor.close()
+        close_driver()
         db.engine.dispose()
 
 
