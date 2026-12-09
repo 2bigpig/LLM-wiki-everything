@@ -21,6 +21,7 @@ from wiki_app.models import (
 )
 from wiki_app.modules.capture.evidence import input_in_version, source_in_version
 from wiki_app.modules.capture.rules import digest, link_identity, recognize
+from wiki_app.modules.graph.outbox import request_projection
 
 
 def insert_once(session, model, values: dict, keys: list[str]):
@@ -148,6 +149,7 @@ def create_capture(session, *, text="", url=None, title="", notes="", purpose="a
         "link" if primary else "file" if files else "text")
     record.coverage = {"details": parsed["warnings"]}
     queue_run(session, record)
+    request_projection(session, "record", record.id, record.version, reason="capture")
     return record
 
 
@@ -235,7 +237,9 @@ def clone_inputs(session, record: Record, old_version: int, failed_only=False, r
     old = list(session.scalars(select(CaptureInput).where(
         CaptureInput.record_id == record.id, CaptureInput.version == old_version)))
     if not old:
-        return ensure_inputs(session, record)
+        result = ensure_inputs(session, record)
+        request_projection(session, "record", record.id, record.version, reason="inputs")
+        return result
     pairs = {}
     for item in old:
         values = {key: getattr(item, key) for key in ("resource_id", "origin", "kind", "label",
@@ -250,6 +254,7 @@ def clone_inputs(session, record: Record, old_version: int, failed_only=False, r
         from wiki_app.modules.library.previews import reuse_previews
 
         reuse_previews(session, record, old_version, pairs)
+    request_projection(session, "record", record.id, record.version, reason="inputs")
 
 
 def retry_failed(session, record_id: str, input_id: str, part_id=None):

@@ -9,6 +9,7 @@ from wiki_app.models import CaptureInput, RecordTopic, Source, Topic
 from wiki_app.modules.capture.evidence import input_in_version, source_in_version
 from wiki_app.modules.capture.service import insert_once
 from wiki_app.modules.capture.topic_aliases import CANONICAL_KEYS, TOPIC_KEYS, TOPIC_NAMES, topic_id
+from wiki_app.modules.graph.outbox import request_projection
 from wiki_app.modules.knowledge.service import title_key
 
 
@@ -77,3 +78,4 @@ def sync_topics(session, analysis, *, legacy=False):
                 session.add(RecordTopic(record_id=analysis.record_id, version=analysis.version,
                                         topic_id=topic.id, scope=scope, source_ids=ids,
                                         feedback=states.pop() if len(states) == 1 else "suggested"))
+    request_projection(session, "record", analysis.record_id, analysis.version, reason="topics")

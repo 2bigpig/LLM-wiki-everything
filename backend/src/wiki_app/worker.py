@@ -15,7 +15,22 @@ from wiki_app import db
 from wiki_app.config import get_settings
 from wiki_app.errors import RetryableModelError
 from wiki_app.logging_config import configure_logging
-from wiki_app.models import CaptureInsight, EmbeddingSpace, ProcessingRun, Record, RecordPreview
+from wiki_app.models import (
+    CaptureInsight,
+    EmbeddingSpace,
+    GraphProjectionEvent,
+    ProcessingRun,
+    Record,
+    RecordPreview,
+)
+from wiki_app.modules.graph.outbox import (
+    claim_event,
+    mark_failed,
+    mark_processed,
+    pending_event_ids,
+    recover_stale,
+)
+from wiki_app.modules.graph.projection import rebuild
 from wiki_app.modules.processing.graph import execute_run
 from wiki_app.queue_lifecycle import claim_run, enqueue_once, recover_stalled_job
 
@@ -69,6 +84,36 @@ def repair_page(page_id: str):
     repair(page_id)
 
 
+@app.task(queue="pipeline")
+def project_graph_event(event_id: str):
+    """先领取并提交数据库状态，再在独立快照中重建 Neo4j 投影。"""
+    settings = get_settings()
+    with db.transaction() as session:
+        claim = claim_event(session, event_id, settings.worker_stalled_seconds)
+    if claim is None:
+        return
+    try:
+        with db.read_snapshot() as session:
+            result = rebuild(session)
+    except Exception:
+        logger.exception("Neo4j 图谱投影失败 event_id=%s", event_id)
+        with db.transaction() as session:
+            mark_failed(
+                session,
+                claim,
+                "Neo4j 图谱投影失败，请查看 Worker 日志。",
+                max_attempts=settings.worker_max_attempts,
+                retry_wait_seconds=settings.worker_retry_wait_seconds,
+            )
+        return
+    with db.transaction() as session:
+        if not mark_processed(session, claim):
+            logger.info("Neo4j 投影结果已过期 event_id=%s", event_id)
+        else:
+            logger.info("Neo4j 图谱投影完成 event_id=%s nodes=%d edges=%d",
+                        event_id, result["nodes"], result["edges"])
+
+
 async def dispatch():
     settings = get_settings()
     last_review_check = float("-inf")
@@ -85,6 +130,25 @@ async def dispatch():
                     logger.exception("恢复队列任务失败 job_id=%s，继续派发其他任务", job.id)
             await app.job_manager.prune_stalled_workers(
                 seconds_since_heartbeat=settings.worker_stalled_seconds)
+            if settings.neo4j.enabled and settings.neo4j.projection_mode in (
+                "incremental", "shadow", "active",
+            ):
+                with db.transaction() as session:
+                    recover_stale(session, settings.worker_stalled_seconds, settings.dispatch_batch_size)
+                with db.SessionLocal() as session:
+                    projection_events = pending_event_ids(session, settings.dispatch_batch_size)
+                for event_id in projection_events:
+                    try:
+                        enqueue_once(
+                            project_graph_event,
+                            f"graph-projection:{event_id}",
+                            model=GraphProjectionEvent,
+                            identifier=event_id,
+                            status="pending",
+                            argument="event_id",
+                        )
+                    except procrastinate.exceptions.AlreadyEnqueued:
+                        pass
             from wiki_app.modules.model_management.scheduling import tick
 
             # 待办只在允许时放回正常队列，等待时不占消费者或消耗重试。

@@ -82,7 +82,8 @@ def check_environment():
                         "model_calls": {"receipt"},
                         "wiki_pages": {"sections"}, "wiki_revisions": {"sections"},
                         "record_topics": {"active"},
-                        "records": {"edit_version", "private_notes", "knowledge_changes", "source_edit", "deleted_at", "previously_archived"}}.items():
+                        "records": {"edit_version", "private_notes", "knowledge_changes", "source_edit", "deleted_at", "previously_archived"},
+                        "graph_projection_events": {"status", "claim_token", "scheduled_for"}}.items():
                     cursor.execute("SELECT column_name FROM information_schema.columns "
                         "WHERE table_schema=current_schema() AND table_name=%s", (table,))
                     if required - {row[0] for row in cursor.fetchall()}:

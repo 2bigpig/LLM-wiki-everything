@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from wiki_app.errors import AppError
 from wiki_app.models import Relation, Source, WikiPage, WikiRevision, new_id, now
 from wiki_app.modules.capture.evidence import active_source_ids, source_in_version
+from wiki_app.modules.graph.outbox import request_projection
 from wiki_app.modules.knowledge.discovery import sync_page_index
 from wiki_app.schemas import RelationDraft, WikiDraft
 
@@ -194,6 +195,8 @@ def save_relation(
             where=Relation.feedback != "ignored",
         )
     )
+    request_projection(session, "record", owner, reason="relation")
+    request_projection(session, "record", other, reason="relation")
 
 
 def snapshot(session: Session, page: WikiPage, actor: str, note: str, run_id: str | None = None):
@@ -303,6 +306,7 @@ def apply_wiki(
         session.flush()
     sync_page_index(session, page)
     snapshot(session, page, "ai", "依据新资料综合更新；个人笔记保持独立。", run_id)
+    request_projection(session, "wiki", page.id, page.version, reason="wiki")
     return page
 
 
@@ -326,6 +330,7 @@ def retire_wiki(session, page_id, expected, run_id):
     page = session.get(WikiPage, page_id, populate_existing=True)
     sync_page_index(session, page)
     snapshot(session, page, "system", WITHDRAWN_NOTE, run_id)
+    request_projection(session, "wiki", page.id, page.version, reason="wiki_retired")
 
 
 def restore_withdrawn_pages(session, record_id):
@@ -355,6 +360,7 @@ def restore_withdrawn_pages(session, record_id):
         page.updated_at = now()
         sync_page_index(session, page)
         snapshot(session, page, "system", "恢复收藏后，原引用全部重新有效。")
+        request_projection(session, "wiki", page.id, page.version, reason="wiki_restored")
 
 
 def edit_personal(session: Session, page_id: str, version: int, personal: str) -> WikiPage:

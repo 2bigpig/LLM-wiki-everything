@@ -88,7 +88,9 @@ def prepare_runtime_schema(engine):
 
     targets = {ModelPreferences: ("llm_schedule",), ProcessingRun: ("llm_admitted_at", "scheduled_for", "original_version"),
                CaptureInsight: ("llm_admitted_at", "scheduled_for"), RecordPreview: ("generation_revision",),
-               ModelCall: ("receipt",), RecordTopic: ("active",), WikiPage: ("sections",), WikiRevision: ("sections",), Record: ("edit_version", "private_notes", "knowledge_changes", "source_edit", "deleted_at", "previously_archived")}
+               ModelCall: ("receipt",), RecordTopic: ("active",), WikiPage: ("sections",), WikiRevision: ("sections",),
+               GraphProjectionEvent: ("status", "claim_token", "scheduled_for"),
+               Record: ("edit_version", "private_notes", "knowledge_changes", "source_edit", "deleted_at", "previously_archived")}
     with engine.begin() as connection:
         # 多个准备入口同时启动时序列化 DDL；SQLite 只用于隔离业务测试。
         if connection.dialect.name == "postgresql":
@@ -111,6 +113,8 @@ def prepare_runtime_schema(engine):
                 if name not in columns:
                     column = str(CreateColumn(table.c[name]).compile(dialect=connection.dialect))
                     connection.exec_driver_sql(f'ALTER TABLE "{table.name}" ADD COLUMN {column}')
+                    if model is GraphProjectionEvent and name == "status":
+                        connection.exec_driver_sql("UPDATE graph_projection_events SET status = 'pending' WHERE status IS NULL")
                     if model is Record and name == "edit_version":
                         # 已有客户端持有旧读取版本，首次安装以同一数字初始化并发版本。
                         connection.exec_driver_sql("UPDATE records SET edit_version = version")

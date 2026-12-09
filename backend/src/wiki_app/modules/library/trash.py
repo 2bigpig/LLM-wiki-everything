@@ -37,6 +37,7 @@ from wiki_app.models import (
     now,
 )
 from wiki_app.modules.capture.evidence import active_source_ids
+from wiki_app.modules.graph.outbox import request_projection
 from wiki_app.modules.knowledge.service import (
     apply_wiki,
     restore_withdrawn_pages,
@@ -108,6 +109,7 @@ def move(session, record_id, version, incorrect):
             job = session.get(WikiRepair, page.id)
             if job:
                 session.delete(job)
+    request_projection(session, "record", record.id, record.edit_version, reason="archived")
 
 
 def restore(session, record_id):
@@ -123,6 +125,7 @@ def restore(session, record_id):
             job = session.get(WikiRepair, page_id, with_for_update=True)
             if job and active_source_ids(session, page.source_ids) == set(page.source_ids):
                 session.delete(job)
+        request_projection(session, "record", record.id, record.edit_version, reason="restored")
     return record
 
 
@@ -260,6 +263,7 @@ def purge(session, record_id, version):
         session.merge(FileRemoval(storage_key=key))
     session.execute(update(WikiRevision).where(WikiRevision.run_id.in_(runs)).values(run_id=None))
     session.execute(update(ModelCall).where(ModelCall.run_id.in_(runs)).values(run_id=None, response=None))
+    request_projection(session, "record", record.id, record.edit_version, reason="purged")
     for model, criterion in (
         (SourceVector, SourceVector.source_id.in_(sources)), (RecordSourceUse, RecordSourceUse.source_id.in_(sources)),
         (CapturePart, CapturePart.input_id.in_(inputs)), (Source, Source.record_id == record_id),
