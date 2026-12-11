@@ -154,6 +154,25 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-services.ps1 logs --fol
 - 修改 YAML 后重启后端和前端；涉及模型参数时用 `start-services.ps1 up --force-recreate ocr asr bge` 重新创建模型容器。涉及端口、挂载时重新运行默认服务脚本。只修改推理源码时同样可使用 force-recreate。
 - 数据库主版本不能直接切换后复用旧卷；`.env` 的 `POSTGRES_PASSWORD` 需与数据库初始化密码一致，修改文件不会自动修改库内密码。
 
+## 可选 Neo4j 图谱
+
+PostgreSQL 中的收藏、Wiki、关系和证据用于重建 Neo4j 投影。当前开发配置启用 `neo4j.enabled: true`、`projection_mode: active` 和 `read_mode: neo4j`。准备开发库结构后，在 `.env` 设置 `NEO4J_PASSWORD`，再启动容器并回填图谱。
+
+```powershell
+.\scripts\start-services.ps1 up neo4j
+.\.venv\Scripts\python.exe -m wiki_app.neo4j_sync
+```
+
+重启 API 和 Worker 加载配置。Worker 启动时会核对投影，空图或旧格式会自动重建。收藏、关系、主题和 Wiki 变更会触发同步。连续失败的投影事件进入冷却，到期后自动重试。
+
+- `read_mode: shadow` 返回 PostgreSQL 结果，同时在 API 日志记录 Neo4j 对照、耗时和回退原因。
+- `read_mode: neo4j` 用 Neo4j 展开默认概览和收藏聚焦的一跳邻居，响应头 `X-Graph-Backend` 显示实际来源。`/api/graph` 的文本、日期及归档筛选、多跳、其他类型聚焦和节点详情走 PostgreSQL。
+- 正式搜索 `GET /api/search?q=...` 保留混合检索的首个命中，再沿引用该片段的收藏关联查找其他资料中的当前证据。一跳只找到一份外部资料、且返回上限至少为 3 时，再查二跳。零份时没有可延伸的路径，两份及以上时停止。每份关联资料优先显示一条证据，最多提升四份资料；其余位置保持混合检索顺序。
+- 可选参数 `graph_max_hops=0/1/2` 分别用于原搜索、最多一跳及按需二跳，默认值为 2。`limit` 受配置的 API 上限约束。`search_graph.hops` 表示执行的最深查询，结果项的 `graph_hops` 表示该证据的来源跳数。投影过期、查询超出预算或 Neo4j 断连时，接口返回原搜索顺序和提示。编号精确查询沿用原匹配规则。
+- 投影出现缺边或属性格式错误时，API 会回退并记录原因。可用 `neo4j_sync` 从 PostgreSQL 强制重建。
+- 要切回 PostgreSQL，将 `read_mode` 改为 `postgres` 并重启 API。
+- 用独立测试实例的 `TEST_NEO4J_URI`、`TEST_NEO4J_PASSWORD` 和 `TEST_DATABASE_URL` 运行 `backend/tests/test_graph_neo4j_live.py`。该测试会重建测试实例的 Wiki 投影。
+
 ## 本地验证
 
 验证命令：

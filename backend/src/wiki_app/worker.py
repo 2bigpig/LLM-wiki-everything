@@ -24,11 +24,14 @@ from wiki_app.models import (
     RecordPreview,
 )
 from wiki_app.modules.graph.outbox import (
+    PROJECTION_RECONCILE_KIND,
     claim_event,
     mark_failed,
     mark_processed,
     pending_event_ids,
+    recover_failed,
     recover_stale,
+    request_projection,
 )
 from wiki_app.modules.graph.projection import rebuild
 from wiki_app.modules.processing.graph import execute_run
@@ -93,8 +96,7 @@ def project_graph_event(event_id: str):
     if claim is None:
         return
     try:
-        with db.read_snapshot() as session:
-            result = rebuild(session)
+        result = rebuild(force=False)
     except Exception:
         logger.exception("Neo4j 图谱投影失败 event_id=%s", event_id)
         with db.transaction() as session:
@@ -109,13 +111,15 @@ def project_graph_event(event_id: str):
     with db.transaction() as session:
         if not mark_processed(session, claim):
             logger.info("Neo4j 投影结果已过期 event_id=%s", event_id)
-        else:
+        elif result["applied"]:
             logger.info("Neo4j 图谱投影完成 event_id=%s nodes=%d edges=%d",
                         event_id, result["nodes"], result["edges"])
 
 
 async def dispatch():
     settings = get_settings()
+    projection_enabled = settings.neo4j.enabled and settings.neo4j.projection_mode in ("incremental", "shadow", "active")
+    check_projection_on_start = projection_enabled
     last_review_check = float("-inf")
     while True:
         try:
@@ -130,11 +134,14 @@ async def dispatch():
                     logger.exception("恢复队列任务失败 job_id=%s，继续派发其他任务", job.id)
             await app.job_manager.prune_stalled_workers(
                 seconds_since_heartbeat=settings.worker_stalled_seconds)
-            if settings.neo4j.enabled and settings.neo4j.projection_mode in (
-                "incremental", "shadow", "active",
-            ):
+            if projection_enabled:
                 with db.transaction() as session:
+                    if check_projection_on_start:
+                        # 空图或旧格式会重建。已有投影与业务快照一致时跳过。
+                        request_projection(session, PROJECTION_RECONCILE_KIND, "startup", reason="worker_startup")
                     recover_stale(session, settings.worker_stalled_seconds, settings.dispatch_batch_size)
+                    recover_failed(session, settings.dispatch_batch_size)
+                check_projection_on_start = False
                 with db.SessionLocal() as session:
                     projection_events = pending_event_ids(session, settings.dispatch_batch_size)
                 for event_id in projection_events:

@@ -1,6 +1,7 @@
 """按邻居展开查询图谱；容量在服务端限制，证据失效不会成为新关系依据。"""
 
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime
 from typing import NotRequired, TypedDict
 
@@ -161,8 +162,16 @@ def node_data(session, node_id: str, include_archived=False, *, since=None, unti
     return result
 
 
+def graph_edge(source, target, kind, label, *, reference=None, evidence=None, feedback="fact", explanation=""):
+    key_reference = reference if kind in ("relation", "topic") else ""
+    return {"id": digest(f"{source}:{target}:{kind}:{key_reference or ''}"), "source": source,
+            "target": target, "kind": kind, "label": label, "reference_id": reference,
+            "evidence": evidence or [], "feedback": feedback, "explanation": explanation}
+
+
 def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
-               since: datetime | None = None, until: datetime | None = None, include_archived=False):
+               since: datetime | None = None, until: datetime | None = None, include_archived=False,
+               load_neighbors: Callable[[list[str]], dict[str, list[dict]]] | None = None):
     settings = get_settings()
     hops = settings.graph_default_hops if hops is None else hops
     if not 1 <= hops <= settings.graph_max_hops:
@@ -180,12 +189,6 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
             return False
         # 日期比较交给同一 SQL 过滤，兼容 SQLite 测试的无时区 datetime。
         return session.scalar(select(Record.id).where(Record.id == record.id, *filters)) is not None
-
-    def edge(source, target, kind, label, *, reference=None, evidence=None, feedback="fact", explanation=""):
-        key_reference = reference if kind in ("relation", "topic") else ""
-        return {"id": digest(f"{source}:{target}:{kind}:{key_reference or ''}"), "source": source,
-                "target": target, "kind": kind, "label": label, "reference_id": reference,
-                "evidence": evidence or [], "feedback": feedback, "explanation": explanation}
 
     def rows(query, maximum=cap):
         nonlocal truncated
@@ -205,7 +208,7 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
             return None
         key = CANONICAL_KEYS.get(name_key)
         target = topic_id(key) if key else link.topic_id
-        return edge(source_node, "topic:" + target, "topic", "主题归属",
+        return graph_edge(source_node, "topic:" + target, "topic", "主题归属",
                     reference=link.id, evidence=evidence, feedback=link.feedback,
                     explanation="来自该收藏的主题整理；资源主题仅使用该来源的支持片段。")
 
@@ -219,8 +222,8 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                 return []
             for (item,) in rows(select(CaptureInput).where(
                 CaptureInput.record_id == identifier, CaptureInput.version == record.version,
-                CaptureInput.included.is_(True), CaptureInput.origin != "notes").order_by(CaptureInput.position)):
-                output.append(edge(node_id, "resource:" + item.resource_id, "capture", "收藏来源",
+                CaptureInput.included.is_(True), CaptureInput.origin != "notes").order_by(CaptureInput.position, CaptureInput.id)):
+                output.append(graph_edge(node_id, "resource:" + item.resource_id, "capture", "收藏来源",
                                    reference=item.id, explanation="系统事实：这次收藏包含该内容资源。"))
             for link, name_key in rows(topic_links().where(
                 RecordTopic.record_id == identifier, RecordTopic.version == record.version,
@@ -234,14 +237,14 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
             for page, source in citations:
                 grouped.setdefault(page.id, []).append({"source_id": source.id})
             for page_id, evidence in grouped.items():
-                output.append(edge(node_id, "wiki:" + page_id, "citation", "Wiki 引用", evidence=evidence,
+                output.append(graph_edge(node_id, "wiki:" + page_id, "citation", "Wiki 引用", evidence=evidence,
                                    explanation="系统事实：Wiki 引用了这次收藏的当前来源。"))
             for (relation,) in rows(select(Relation).where(
                 or_(Relation.record_id == identifier, Relation.target_id == identifier),
-                Relation.feedback != "ignored").order_by(Relation.created_at.desc()), edge_cap):
+                Relation.feedback != "ignored").order_by(Relation.created_at.desc(), Relation.id), edge_cap):
                 other = relation.target_id if relation.record_id == identifier else relation.record_id
                 if record_allowed(session.get(Record, other)) and valid_evidence(session, relation.evidence):
-                    output.append(edge("record:" + relation.record_id, "record:" + relation.target_id,
+                    output.append(graph_edge("record:" + relation.record_id, "record:" + relation.target_id,
                                        "relation", relation.kind, reference=relation.id,
                                        evidence=relation.evidence, feedback=relation.feedback,
                                        explanation=relation.explanation))
@@ -255,9 +258,9 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
             previous = None
             for (record,) in captures:
                 target = "record:" + record.id
-                output.append(edge(target, node_id, "capture", "收藏来源"))
+                output.append(graph_edge(target, node_id, "capture", "收藏来源"))
                 if previous:
-                    output.append(edge("record:" + previous.id, target, "recapture", "再次收藏",
+                    output.append(graph_edge("record:" + previous.id, target, "recapture", "再次收藏",
                                        explanation="系统事实：不同时间主动收藏了同一内容；不代表已确定个人动机。"))
                 previous = record
             for link, name_key in rows(topic_links().join(CaptureInput, CaptureInput.id == RecordTopic.scope).join(
@@ -288,7 +291,7 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
                 if record_allowed(session.get(Record, source.record_id)):
                     grouped.setdefault(source.record_id, []).append({"source_id": source.id})
             for record_id, evidence in grouped.items():
-                output.append(edge("record:" + record_id, node_id, "citation", "Wiki 引用", evidence=evidence,
+                output.append(graph_edge("record:" + record_id, node_id, "citation", "Wiki 引用", evidence=evidence,
                                    explanation="系统事实：Wiki 引用了这次收藏的当前来源。"))
         return output
 
@@ -336,6 +339,7 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
     else:
         seeds = ["record:" + identifier for (identifier,) in rows(select(Record.id).where(*filters).order_by(
             Record.created_at.desc(), Record.id).limit(cap), max(1, cap // 8))]
+    projected = load_neighbors(seeds) if load_neighbors is not None else None
     queue = deque((seed, 0) for seed in seeds)
     pending_edges, topic_visual_edges = {}, {}
     while queue:
@@ -358,7 +362,7 @@ def graph_data(session, *, focus=None, q="", hops=None, kinds=None,
             nodes[node_id] = data
         if depth >= hops:
             continue
-        for value in neighbors(node_id):
+        for value in (neighbors(node_id) if projected is None else projected[node_id]):
             if value["id"] in pending_edges:
                 if value["kind"] != "topic":
                     pending_edges[value["id"]] = value

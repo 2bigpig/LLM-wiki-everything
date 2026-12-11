@@ -231,6 +231,8 @@ def sync_page_index(session: Session, page: WikiPage) -> bool:
 
 def backfill_wiki_index(engine: Engine) -> int:
     """Reconcile in ID-ordered batches, reading authority only after acquiring its lock."""
+    from wiki_app.modules.graph.outbox import request_projection
+
     after = None
     updated = 0
     with Session(engine) as session:
@@ -251,7 +253,9 @@ def backfill_wiki_index(engine: Engine) -> int:
             if not pages:
                 return updated
             for page in pages:
-                updated += sync_page_index(session, page)
+                if sync_page_index(session, page):
+                    updated += 1
+                    request_projection(session, "wiki", page.id, page.version, reason="wiki_index_backfilled")
             after = pages[-1].id
 
 

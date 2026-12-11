@@ -31,6 +31,7 @@ from wiki_app.modules.model_management import budget
 from wiki_app.modules.model_management.router import router as models_router
 from wiki_app.modules.model_management.schemas import BudgetApprovalInput
 from wiki_app.modules.review.router import router as review_router
+from wiki_app.modules.search.expansion import expand_search
 from wiki_app.modules.search.service import identifier_query, retrieve
 from wiki_app.presentation import run_out, unresolved_run
 from wiki_app.schemas import RunRetry
@@ -247,14 +248,22 @@ def cancel_run(run_id: str):
 
 
 @api.get("/search")
-def search(q: str = Query(min_length=1, max_length=300)):
+def search(q: str = Query(min_length=1, max_length=300),
+           graph_max_hops: int = Query(default=2, ge=0, le=2),
+           limit: int | None = Query(default=None, ge=1)):
     warnings = []
-    items = retrieve(q, limit=get_settings().search_api_limit, warnings=warnings)
+    maximum = get_settings().search_api_limit
+    limit = min(limit, maximum) if limit is not None else maximum
+    items = retrieve(q, limit=limit, warnings=warnings)
     from wiki_app.modules.model_management.service import public_status
 
     with db.transaction() as session:
         enabled = public_status(session)["embeddings"]
-    return {"items": items, "semantic": enabled and not warnings and not identifier_query(q), "warnings": warnings}
+    semantic = enabled and not warnings and not identifier_query(q)
+    items, graph = expand_search(q, items, limit, graph_max_hops)
+    if graph["status"] == "fallback":
+        warnings.append("图谱证据暂不可用，已返回原搜索结果。")
+    return {"items": items, "semantic": semantic, "warnings": warnings, "search_graph": graph}
 
 
 api.include_router(capture_router)

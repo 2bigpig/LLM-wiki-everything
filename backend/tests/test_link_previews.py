@@ -18,6 +18,7 @@ from wiki_app.integrations import link_preview, web
 from wiki_app.integrations.preview_browser import render
 from wiki_app.models import CaptureInput, ProcessingRun, Record, RecordPreview
 from wiki_app.modules.capture.rules import link_identity, recognize
+from wiki_app.modules.graph.outbox import projection_revision
 from wiki_app.modules.library import previews
 
 
@@ -79,8 +80,11 @@ def test_capture_queues_preview_without_waiting_for_pipeline_and_unifies_resourc
         response = client.post("/api/captures", data={"text": f"不同收藏原因 https://v.douyin.com/{code}/"},
             headers={"Idempotency-Key": code})
         identifiers.append(response.json()["id"])
+    with db.read_snapshot() as session:
+        revision_before = projection_revision(session)
     prepare_all()
     with db.SessionLocal() as session:
+        assert projection_revision(session) != revision_before
         resources = list(session.scalars(select(CaptureInput.resource_id).where(
             CaptureInput.record_id.in_(identifiers), CaptureInput.kind == "url")))
         assert len(set(resources)) == 1

@@ -1,0 +1,4865 @@
+{
+  "indexed_sources": 55,
+  "projection": {
+    "generation": "e0d8e06864c445458c1735d7e810a101",
+    "nodes": 55,
+    "edges": 20,
+    "applied": true
+  },
+  "metrics": {
+    "0": {
+      "all": {
+        "queries": 27,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 27
+        },
+        "recall_at_5": 0.4090909090909091,
+        "complete_queries_at_5": 3,
+        "reciprocal_rank_at_5": 0.26212121212121214
+      },
+      "positive": {
+        "queries": 22,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 22
+        },
+        "recall_at_5": 0.4090909090909091,
+        "complete_queries_at_5": 3,
+        "reciprocal_rank_at_5": 0.26212121212121214
+      },
+      "answer_already_present": {
+        "queries": 2,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 2
+        },
+        "recall_at_5": 1.0,
+        "complete_queries_at_5": 2,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "negative_archived_destination": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_identifier": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_ignored_edge": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_out_of_scope": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_stale_evidence": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "sufficient_first_hop": {
+        "queries": 4,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 4
+        },
+        "recall_at_5": 0.5,
+        "complete_queries_at_5": 1,
+        "reciprocal_rank_at_5": 0.175
+      },
+      "two_hop_required": {
+        "queries": 16,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 16
+        },
+        "recall_at_5": 0.3125,
+        "complete_queries_at_5": 0,
+        "reciprocal_rank_at_5": 0.19166666666666665
+      },
+      "negative": {
+        "queries": 5,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 5
+        }
+      }
+    },
+    "1": {
+      "all": {
+        "queries": 27,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 25,
+          "skipped:0": 2
+        },
+        "recall_at_5": 0.6818181818181818,
+        "complete_queries_at_5": 8,
+        "reciprocal_rank_at_5": 0.5378787878787878
+      },
+      "positive": {
+        "queries": 22,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 22
+        },
+        "recall_at_5": 0.6818181818181818,
+        "complete_queries_at_5": 8,
+        "reciprocal_rank_at_5": 0.5378787878787878
+      },
+      "answer_already_present": {
+        "queries": 2,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 2
+        },
+        "recall_at_5": 1.0,
+        "complete_queries_at_5": 2,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "negative_archived_destination": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 1
+        }
+      },
+      "negative_identifier": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_ignored_edge": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 1
+        }
+      },
+      "negative_out_of_scope": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_stale_evidence": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 1
+        }
+      },
+      "sufficient_first_hop": {
+        "queries": 4,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 4
+        },
+        "recall_at_5": 1.0,
+        "complete_queries_at_5": 4,
+        "reciprocal_rank_at_5": 0.5
+      },
+      "two_hop_required": {
+        "queries": 16,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 16
+        },
+        "recall_at_5": 0.5625,
+        "complete_queries_at_5": 2,
+        "reciprocal_rank_at_5": 0.4895833333333333
+      },
+      "negative": {
+        "queries": 5,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 3,
+          "skipped:0": 2
+        }
+      }
+    },
+    "2": {
+      "all": {
+        "queries": 27,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:2": 15,
+          "expanded:1": 10,
+          "skipped:0": 2
+        },
+        "recall_at_5": 0.9772727272727273,
+        "complete_queries_at_5": 21,
+        "reciprocal_rank_at_5": 0.5378787878787878
+      },
+      "positive": {
+        "queries": 22,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:2": 15,
+          "expanded:1": 7
+        },
+        "recall_at_5": 0.9772727272727273,
+        "complete_queries_at_5": 21,
+        "reciprocal_rank_at_5": 0.5378787878787878
+      },
+      "answer_already_present": {
+        "queries": 2,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 2
+        },
+        "recall_at_5": 1.0,
+        "complete_queries_at_5": 2,
+        "reciprocal_rank_at_5": 1.0
+      },
+      "negative_archived_destination": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 1
+        }
+      },
+      "negative_identifier": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_ignored_edge": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 1
+        }
+      },
+      "negative_out_of_scope": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "skipped:0": 1
+        }
+      },
+      "negative_stale_evidence": {
+        "queries": 1,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 1
+        }
+      },
+      "sufficient_first_hop": {
+        "queries": 4,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 4
+        },
+        "recall_at_5": 1.0,
+        "complete_queries_at_5": 4,
+        "reciprocal_rank_at_5": 0.5
+      },
+      "two_hop_required": {
+        "queries": 16,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 0,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:2": 15,
+          "expanded:1": 1
+        },
+        "recall_at_5": 0.96875,
+        "complete_queries_at_5": 15,
+        "reciprocal_rank_at_5": 0.4895833333333333
+      },
+      "negative": {
+        "queries": 5,
+        "negative_queries_with_new_sources": 0,
+        "queries_with_prohibited_sources": 1,
+        "positive_queries_returning_no_sources": 0,
+        "search_graph_status_hops": {
+          "expanded:1": 3,
+          "skipped:0": 2
+        }
+      }
+    }
+  },
+  "queries": [
+    {
+      "id": "B01-1",
+      "category": "仓配",
+      "group": "two_hop_required",
+      "query": "苍梧冷链发现到货不对劲，现场怎么转交，最后货要放哪？",
+      "answer_sources": [
+        "B01B",
+        "B01C"
+      ],
+      "path_anchor": "B01A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B01D",
+              "record_id": "B01D",
+              "record_title": "苍梧冷链工单字段说明",
+              "record_kind": "note",
+              "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B01E",
+              "record_id": "B01E",
+              "record_title": "苍梧冷链新员工培训公告",
+              "record_kind": "note",
+              "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.016129032258064516,
+              "graph_hops": 1
+            },
+            {
+              "id": "B01D",
+              "record_id": "B01D",
+              "record_title": "苍梧冷链工单字段说明",
+              "record_kind": "note",
+              "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B01E",
+              "record_id": "B01E",
+              "record_title": "苍梧冷链新员工培训公告",
+              "record_kind": "note",
+              "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            },
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.016129032258064516,
+              "graph_hops": 1
+            },
+            {
+              "id": "B01C",
+              "record_id": "B01C",
+              "record_title": "温控超限处置清单",
+              "record_kind": "note",
+              "text": "探针持续高于 8℃ 达十五分钟，整批转入 D-02 隔离笼。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B01D",
+              "record_id": "B01D",
+              "record_title": "苍梧冷链工单字段说明",
+              "record_kind": "note",
+              "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B01E",
+              "record_id": "B01E",
+              "record_title": "苍梧冷链新员工培训公告",
+              "record_kind": "note",
+              "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B01-2",
+      "category": "仓配",
+      "group": "two_hop_required",
+      "query": "苍梧冷链收货这一单出了问题，从服务台转到最终处置有什么规定？",
+      "answer_sources": [
+        "B01B",
+        "B01C"
+      ],
+      "path_anchor": "B01A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B01D",
+              "record_id": "B01D",
+              "record_title": "苍梧冷链工单字段说明",
+              "record_kind": "note",
+              "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B01E",
+              "record_id": "B01E",
+              "record_title": "苍梧冷链新员工培训公告",
+              "record_kind": "note",
+              "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B09C",
+              "record_id": "B09C",
+              "record_title": "不良件复判守则",
+              "record_kind": "note",
+              "text": "有裂口或变形就出具红单，由第二检验员复判，等待期间封存全箱。",
+              "locator": {},
+              "score": 0.030309988518943745
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.016129032258064516,
+              "graph_hops": 1
+            },
+            {
+              "id": "B01D",
+              "record_id": "B01D",
+              "record_title": "苍梧冷链工单字段说明",
+              "record_kind": "note",
+              "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B01E",
+              "record_id": "B01E",
+              "record_title": "苍梧冷链新员工培训公告",
+              "record_kind": "note",
+              "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B09C",
+              "record_id": "B09C",
+              "record_title": "不良件复判守则",
+              "record_kind": "note",
+              "text": "有裂口或变形就出具红单，由第二检验员复判，等待期间封存全箱。",
+              "locator": {},
+              "score": 0.030309988518943745
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.016129032258064516,
+              "graph_hops": 1
+            },
+            {
+              "id": "B01C",
+              "record_id": "B01C",
+              "record_title": "温控超限处置清单",
+              "record_kind": "note",
+              "text": "探针持续高于 8℃ 达十五分钟，整批转入 D-02 隔离笼。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B01D",
+              "record_id": "B01D",
+              "record_title": "苍梧冷链工单字段说明",
+              "record_kind": "note",
+              "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B01E",
+              "record_id": "B01E",
+              "record_title": "苍梧冷链新员工培训公告",
+              "record_kind": "note",
+              "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03149801587301587
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B02-1",
+      "category": "采购",
+      "group": "two_hop_required",
+      "query": "松岚统采确认收货后，哪些凭据要交，款项何时出去？",
+      "answer_sources": [
+        "B02B",
+        "B02C"
+      ],
+      "path_anchor": "B02A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B02E",
+              "record_id": "B02E",
+              "record_title": "松岚统采新员工培训公告",
+              "record_kind": "note",
+              "text": "松岚统采纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03128054740957967
+            },
+            {
+              "id": "B02D",
+              "record_id": "B02D",
+              "record_title": "松岚统采工单字段说明",
+              "record_kind": "note",
+              "text": "松岚统采工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.03149801587301587,
+              "graph_hops": 1
+            },
+            {
+              "id": "B02E",
+              "record_id": "B02E",
+              "record_title": "松岚统采新员工培训公告",
+              "record_kind": "note",
+              "text": "松岚统采纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03128054740957967
+            },
+            {
+              "id": "B02D",
+              "record_id": "B02D",
+              "record_title": "松岚统采工单字段说明",
+              "record_kind": "note",
+              "text": "松岚统采工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.03149801587301587,
+              "graph_hops": 1
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B02E",
+              "record_id": "B02E",
+              "record_title": "松岚统采新员工培训公告",
+              "record_kind": "note",
+              "text": "松岚统采纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03128054740957967
+            },
+            {
+              "id": "B02D",
+              "record_id": "B02D",
+              "record_title": "松岚统采工单字段说明",
+              "record_kind": "note",
+              "text": "松岚统采工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03125763125763126
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B02-2",
+      "category": "采购",
+      "group": "two_hop_required",
+      "query": "松岚统采门店拿到货以后，怎么才能把钱付到商家账户？",
+      "answer_sources": [
+        "B02B",
+        "B02C"
+      ],
+      "path_anchor": "B02A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B02E",
+              "record_id": "B02E",
+              "record_title": "松岚统采新员工培训公告",
+              "record_kind": "note",
+              "text": "松岚统采纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B02D",
+              "record_id": "B02D",
+              "record_title": "松岚统采工单字段说明",
+              "record_kind": "note",
+              "text": "松岚统采工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.030536130536130537
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.03200204813108039,
+              "graph_hops": 1
+            },
+            {
+              "id": "B02E",
+              "record_id": "B02E",
+              "record_title": "松岚统采新员工培训公告",
+              "record_kind": "note",
+              "text": "松岚统采纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B02D",
+              "record_id": "B02D",
+              "record_title": "松岚统采工单字段说明",
+              "record_kind": "note",
+              "text": "松岚统采工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.030536130536130537
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.03200204813108039,
+              "graph_hops": 1
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B02E",
+              "record_id": "B02E",
+              "record_title": "松岚统采新员工培训公告",
+              "record_kind": "note",
+              "text": "松岚统采纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B02D",
+              "record_id": "B02D",
+              "record_title": "松岚统采工单字段说明",
+              "record_kind": "note",
+              "text": "松岚统采工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03149801587301587
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B03-1",
+      "category": "客诉",
+      "group": "two_hop_required",
+      "query": "锦桥售后发现包裹损坏怎么办，较大的赔款由谁点头？",
+      "answer_sources": [
+        "B03B",
+        "B03C"
+      ],
+      "path_anchor": "B03A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.0315136476426799
+            },
+            {
+              "id": "B03D",
+              "record_id": "B03D",
+              "record_title": "锦桥售后工单字段说明",
+              "record_kind": "note",
+              "text": "锦桥售后工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B03E",
+              "record_id": "B03E",
+              "record_title": "锦桥售后新员工培训公告",
+              "record_kind": "note",
+              "text": "锦桥售后纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B03B",
+              "record_id": "B03B",
+              "record_title": "包装破损取证指引",
+              "record_kind": "note",
+              "text": "补齐面单近照和外箱六面图，上传到原申诉的证据页。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.0315136476426799
+            },
+            {
+              "id": "B03D",
+              "record_id": "B03D",
+              "record_title": "锦桥售后工单字段说明",
+              "record_kind": "note",
+              "text": "锦桥售后工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B03E",
+              "record_id": "B03E",
+              "record_title": "锦桥售后新员工培训公告",
+              "record_kind": "note",
+              "text": "锦桥售后纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.015873015873015872
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B03B",
+              "record_id": "B03B",
+              "record_title": "包装破损取证指引",
+              "record_kind": "note",
+              "text": "补齐面单近照和外箱六面图，上传到原申诉的证据页。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B03C",
+              "record_id": "B03C",
+              "record_title": "财务赔付授权表",
+              "record_kind": "note",
+              "text": "超过 300 元由区域主管核准，原支付渠道退款，三天内回告。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.0315136476426799
+            },
+            {
+              "id": "B03D",
+              "record_id": "B03D",
+              "record_title": "锦桥售后工单字段说明",
+              "record_kind": "note",
+              "text": "锦桥售后工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B03-2",
+      "category": "客诉",
+      "group": "two_hop_required",
+      "query": "锦桥售后跟客户谈妥补偿后，前后要留什么材料，怎么把补偿发出去？",
+      "answer_sources": [
+        "B03B",
+        "B03C"
+      ],
+      "path_anchor": "B03A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.032018442622950824
+            },
+            {
+              "id": "B03D",
+              "record_id": "B03D",
+              "record_title": "锦桥售后工单字段说明",
+              "record_kind": "note",
+              "text": "锦桥售后工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B03B",
+              "record_id": "B03B",
+              "record_title": "包装破损取证指引",
+              "record_kind": "note",
+              "text": "补齐面单近照和外箱六面图，上传到原申诉的证据页。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B03E",
+              "record_id": "B03E",
+              "record_title": "锦桥售后新员工培训公告",
+              "record_kind": "note",
+              "text": "锦桥售后纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B03B",
+              "record_id": "B03B",
+              "record_title": "包装破损取证指引",
+              "record_kind": "note",
+              "text": "补齐面单近照和外箱六面图，上传到原申诉的证据页。",
+              "locator": {},
+              "score": 0.015873015873015872,
+              "graph_hops": 1
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.032018442622950824
+            },
+            {
+              "id": "B03D",
+              "record_id": "B03D",
+              "record_title": "锦桥售后工单字段说明",
+              "record_kind": "note",
+              "text": "锦桥售后工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B03E",
+              "record_id": "B03E",
+              "record_title": "锦桥售后新员工培训公告",
+              "record_kind": "note",
+              "text": "锦桥售后纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B03A",
+              "record_id": "B03A",
+              "record_title": "锦桥售后流程入口",
+              "record_kind": "note",
+              "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B03B",
+              "record_id": "B03B",
+              "record_title": "包装破损取证指引",
+              "record_kind": "note",
+              "text": "补齐面单近照和外箱六面图，上传到原申诉的证据页。",
+              "locator": {},
+              "score": 0.015873015873015872,
+              "graph_hops": 1
+            },
+            {
+              "id": "B03C",
+              "record_id": "B03C",
+              "record_title": "财务赔付授权表",
+              "record_kind": "note",
+              "text": "超过 300 元由区域主管核准，原支付渠道退款，三天内回告。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.032018442622950824
+            },
+            {
+              "id": "B03D",
+              "record_id": "B03D",
+              "record_title": "锦桥售后工单字段说明",
+              "record_kind": "note",
+              "text": "锦桥售后工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B04-1",
+      "category": "安全",
+      "group": "two_hop_required",
+      "query": "白芷账号出现不认识的会话，第一步操作和之后换密件的顺序是什么？",
+      "answer_sources": [
+        "B04B",
+        "B04C"
+      ],
+      "path_anchor": "B04A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B04A",
+              "record_id": "B04A",
+              "record_title": "白芷账号流程入口",
+              "record_kind": "note",
+              "text": "白芷账号偶发异地登录告警，由运营台接收并标记待核对。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B04E",
+              "record_id": "B04E",
+              "record_title": "白芷账号新员工培训公告",
+              "record_kind": "note",
+              "text": "白芷账号纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B04D",
+              "record_id": "B04D",
+              "record_title": "白芷账号工单字段说明",
+              "record_kind": "note",
+              "text": "白芷账号工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B04A",
+              "record_id": "B04A",
+              "record_title": "白芷账号流程入口",
+              "record_kind": "note",
+              "text": "白芷账号偶发异地登录告警，由运营台接收并标记待核对。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.015873015873015872,
+              "graph_hops": 1
+            },
+            {
+              "id": "B04E",
+              "record_id": "B04E",
+              "record_title": "白芷账号新员工培训公告",
+              "record_kind": "note",
+              "text": "白芷账号纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B04D",
+              "record_id": "B04D",
+              "record_title": "白芷账号工单字段说明",
+              "record_kind": "note",
+              "text": "白芷账号工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B04A",
+              "record_id": "B04A",
+              "record_title": "白芷账号流程入口",
+              "record_kind": "note",
+              "text": "白芷账号偶发异地登录告警，由运营台接收并标记待核对。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.015873015873015872,
+              "graph_hops": 1
+            },
+            {
+              "id": "B04C",
+              "record_id": "B04C",
+              "record_title": "机密轮替顺序",
+              "record_kind": "note",
+              "text": "先换服务凭据，再重签受影响的集成令牌，并留存七日核查日志。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B04E",
+              "record_id": "B04E",
+              "record_title": "白芷账号新员工培训公告",
+              "record_kind": "note",
+              "text": "白芷账号纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B04D",
+              "record_id": "B04D",
+              "record_title": "白芷账号工单字段说明",
+              "record_kind": "note",
+              "text": "白芷账号工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B04-2",
+      "category": "安全",
+      "group": "two_hop_required",
+      "query": "白芷账号这次疑似被冒用，值班交给谁，后续有哪些恢复动作？",
+      "answer_sources": [
+        "B04B",
+        "B04C"
+      ],
+      "path_anchor": "B04A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B04A",
+              "record_id": "B04A",
+              "record_title": "白芷账号流程入口",
+              "record_kind": "note",
+              "text": "白芷账号偶发异地登录告警，由运营台接收并标记待核对。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B04D",
+              "record_id": "B04D",
+              "record_title": "白芷账号工单字段说明",
+              "record_kind": "note",
+              "text": "白芷账号工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B04E",
+              "record_id": "B04E",
+              "record_title": "白芷账号新员工培训公告",
+              "record_kind": "note",
+              "text": "白芷账号纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.015625
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.015384615384615385
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B04A",
+              "record_id": "B04A",
+              "record_title": "白芷账号流程入口",
+              "record_kind": "note",
+              "text": "白芷账号偶发异地登录告警，由运营台接收并标记待核对。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B04D",
+              "record_id": "B04D",
+              "record_title": "白芷账号工单字段说明",
+              "record_kind": "note",
+              "text": "白芷账号工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B04E",
+              "record_id": "B04E",
+              "record_title": "白芷账号新员工培训公告",
+              "record_kind": "note",
+              "text": "白芷账号纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B04A",
+              "record_id": "B04A",
+              "record_title": "白芷账号流程入口",
+              "record_kind": "note",
+              "text": "白芷账号偶发异地登录告警，由运营台接收并标记待核对。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B04C",
+              "record_id": "B04C",
+              "record_title": "机密轮替顺序",
+              "record_kind": "note",
+              "text": "先换服务凭据，再重签受影响的集成令牌，并留存七日核查日志。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B04D",
+              "record_id": "B04D",
+              "record_title": "白芷账号工单字段说明",
+              "record_kind": "note",
+              "text": "白芷账号工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B04E",
+              "record_id": "B04E",
+              "record_title": "白芷账号新员工培训公告",
+              "record_kind": "note",
+              "text": "白芷账号纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B05-1",
+      "category": "运维",
+      "group": "two_hop_required",
+      "query": "横沙发布翻车怎么办，从恢复动作到放行依据分别是什么？",
+      "answer_sources": [
+        "B05B",
+        "B05C"
+      ],
+      "path_anchor": "B05A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B05A",
+              "record_id": "B05A",
+              "record_title": "横沙发布流程入口",
+              "record_kind": "note",
+              "text": "横沙发布实行周二维护窗，出现错误时启动版本回退记录。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B05E",
+              "record_id": "B05E",
+              "record_title": "横沙发布新员工培训公告",
+              "record_kind": "note",
+              "text": "横沙发布纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B05D",
+              "record_id": "B05D",
+              "record_title": "横沙发布工单字段说明",
+              "record_kind": "note",
+              "text": "横沙发布工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B05A",
+              "record_id": "B05A",
+              "record_title": "横沙发布流程入口",
+              "record_kind": "note",
+              "text": "横沙发布实行周二维护窗，出现错误时启动版本回退记录。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B05B",
+              "record_id": "B05B",
+              "record_title": "值班恢复手册",
+              "record_kind": "note",
+              "text": "应用异常先切回上一稳定镜像，持续采集五分钟请求失败率。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B05E",
+              "record_id": "B05E",
+              "record_title": "横沙发布新员工培训公告",
+              "record_kind": "note",
+              "text": "横沙发布纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B05D",
+              "record_id": "B05D",
+              "record_title": "横沙发布工单字段说明",
+              "record_kind": "note",
+              "text": "横沙发布工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B05A",
+              "record_id": "B05A",
+              "record_title": "横沙发布流程入口",
+              "record_kind": "note",
+              "text": "横沙发布实行周二维护窗，出现错误时启动版本回退记录。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B05B",
+              "record_id": "B05B",
+              "record_title": "值班恢复手册",
+              "record_kind": "note",
+              "text": "应用异常先切回上一稳定镜像，持续采集五分钟请求失败率。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B05C",
+              "record_id": "B05C",
+              "record_title": "恢复验收章程",
+              "record_kind": "note",
+              "text": "连续两个一分钟窗低于 0.5% 时才下发绿灯，改由客服广播公告。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B05E",
+              "record_id": "B05E",
+              "record_title": "横沙发布新员工培训公告",
+              "record_kind": "note",
+              "text": "横沙发布纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B05D",
+              "record_id": "B05D",
+              "record_title": "横沙发布工单字段说明",
+              "record_kind": "note",
+              "text": "横沙发布工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B05-2",
+      "category": "运维",
+      "group": "two_hop_required",
+      "query": "横沙发布出了线上故障，值守同事该先做什么，什么时候能宣告好了？",
+      "answer_sources": [
+        "B05B",
+        "B05C"
+      ],
+      "path_anchor": "B05A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B05A",
+              "record_id": "B05A",
+              "record_title": "横沙发布流程入口",
+              "record_kind": "note",
+              "text": "横沙发布实行周二维护窗，出现错误时启动版本回退记录。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B05E",
+              "record_id": "B05E",
+              "record_title": "横沙发布新员工培训公告",
+              "record_kind": "note",
+              "text": "横沙发布纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B05D",
+              "record_id": "B05D",
+              "record_title": "横沙发布工单字段说明",
+              "record_kind": "note",
+              "text": "横沙发布工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.030798389007344232
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.01639344262295082
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B05A",
+              "record_id": "B05A",
+              "record_title": "横沙发布流程入口",
+              "record_kind": "note",
+              "text": "横沙发布实行周二维护窗，出现错误时启动版本回退记录。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B05B",
+              "record_id": "B05B",
+              "record_title": "值班恢复手册",
+              "record_kind": "note",
+              "text": "应用异常先切回上一稳定镜像，持续采集五分钟请求失败率。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B05E",
+              "record_id": "B05E",
+              "record_title": "横沙发布新员工培训公告",
+              "record_kind": "note",
+              "text": "横沙发布纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B05D",
+              "record_id": "B05D",
+              "record_title": "横沙发布工单字段说明",
+              "record_kind": "note",
+              "text": "横沙发布工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.030798389007344232
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B05A",
+              "record_id": "B05A",
+              "record_title": "横沙发布流程入口",
+              "record_kind": "note",
+              "text": "横沙发布实行周二维护窗，出现错误时启动版本回退记录。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B05B",
+              "record_id": "B05B",
+              "record_title": "值班恢复手册",
+              "record_kind": "note",
+              "text": "应用异常先切回上一稳定镜像，持续采集五分钟请求失败率。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B05C",
+              "record_id": "B05C",
+              "record_title": "恢复验收章程",
+              "record_kind": "note",
+              "text": "连续两个一分钟窗低于 0.5% 时才下发绿灯，改由客服广播公告。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B05E",
+              "record_id": "B05E",
+              "record_title": "横沙发布新员工培训公告",
+              "record_kind": "note",
+              "text": "横沙发布纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B05D",
+              "record_id": "B05D",
+              "record_title": "横沙发布工单字段说明",
+              "record_kind": "note",
+              "text": "横沙发布工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03125763125763126
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B06-1",
+      "category": "人事",
+      "group": "two_hop_required",
+      "query": "荷汀入职当天怎么登记，刚来的同事能进哪些区域？",
+      "answer_sources": [
+        "B06B",
+        "B06C"
+      ],
+      "path_anchor": "B06A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B06A",
+              "record_id": "B06A",
+              "record_title": "荷汀入职流程入口",
+              "record_kind": "note",
+              "text": "荷汀入职流程由北楼前台接待，应届生与社招走同一登记入口。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06E",
+              "record_id": "B06E",
+              "record_title": "荷汀入职新员工培训公告",
+              "record_kind": "note",
+              "text": "荷汀入职纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03225806451612903
+            },
+            {
+              "id": "B06D",
+              "record_id": "B06D",
+              "record_title": "荷汀入职工单字段说明",
+              "record_kind": "note",
+              "text": "荷汀入职工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031024531024531024
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B03C",
+              "record_id": "B03C",
+              "record_title": "财务赔付授权表",
+              "record_kind": "note",
+              "text": "超过 300 元由区域主管核准，原支付渠道退款，三天内回告。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B06A",
+              "record_id": "B06A",
+              "record_title": "荷汀入职流程入口",
+              "record_kind": "note",
+              "text": "荷汀入职流程由北楼前台接待，应届生与社招走同一登记入口。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B06E",
+              "record_id": "B06E",
+              "record_title": "荷汀入职新员工培训公告",
+              "record_kind": "note",
+              "text": "荷汀入职纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03225806451612903
+            },
+            {
+              "id": "B06D",
+              "record_id": "B06D",
+              "record_title": "荷汀入职工单字段说明",
+              "record_kind": "note",
+              "text": "荷汀入职工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031024531024531024
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.015873015873015872
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B06A",
+              "record_id": "B06A",
+              "record_title": "荷汀入职流程入口",
+              "record_kind": "note",
+              "text": "荷汀入职流程由北楼前台接待，应届生与社招走同一登记入口。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B06C",
+              "record_id": "B06C",
+              "record_title": "门禁授权细则",
+              "record_kind": "note",
+              "text": "初始通行域只有北楼一层，进入研发层由部门负责人另行签批。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B06E",
+              "record_id": "B06E",
+              "record_title": "荷汀入职新员工培训公告",
+              "record_kind": "note",
+              "text": "荷汀入职纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03225806451612903
+            },
+            {
+              "id": "B06D",
+              "record_id": "B06D",
+              "record_title": "荷汀入职工单字段说明",
+              "record_kind": "note",
+              "text": "荷汀入职工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031024531024531024
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B06-2",
+      "category": "人事",
+      "group": "two_hop_required",
+      "query": "荷汀入职交完材料后，想去研发区找人需要走什么流程？",
+      "answer_sources": [
+        "B06B",
+        "B06C"
+      ],
+      "path_anchor": "B06A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B06A",
+              "record_id": "B06A",
+              "record_title": "荷汀入职流程入口",
+              "record_kind": "note",
+              "text": "荷汀入职流程由北楼前台接待，应届生与社招走同一登记入口。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06E",
+              "record_id": "B06E",
+              "record_title": "荷汀入职新员工培训公告",
+              "record_kind": "note",
+              "text": "荷汀入职纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03225806451612903
+            },
+            {
+              "id": "B06C",
+              "record_id": "B06C",
+              "record_title": "门禁授权细则",
+              "record_kind": "note",
+              "text": "初始通行域只有北楼一层，进入研发层由部门负责人另行签批。",
+              "locator": {},
+              "score": 0.031024531024531024
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B02B",
+              "record_id": "B02B",
+              "record_title": "供应商交件底稿",
+              "record_kind": "note",
+              "text": "签约后索取抬头一致的专用发票，把验收单一起交应付会计。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B06A",
+              "record_id": "B06A",
+              "record_title": "荷汀入职流程入口",
+              "record_kind": "note",
+              "text": "荷汀入职流程由北楼前台接待，应届生与社招走同一登记入口。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B06E",
+              "record_id": "B06E",
+              "record_title": "荷汀入职新员工培训公告",
+              "record_kind": "note",
+              "text": "荷汀入职纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03225806451612903
+            },
+            {
+              "id": "B06C",
+              "record_id": "B06C",
+              "record_title": "门禁授权细则",
+              "record_kind": "note",
+              "text": "初始通行域只有北楼一层，进入研发层由部门负责人另行签批。",
+              "locator": {},
+              "score": 0.031024531024531024
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.015873015873015872
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B06A",
+              "record_id": "B06A",
+              "record_title": "荷汀入职流程入口",
+              "record_kind": "note",
+              "text": "荷汀入职流程由北楼前台接待，应届生与社招走同一登记入口。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B06C",
+              "record_id": "B06C",
+              "record_title": "门禁授权细则",
+              "record_kind": "note",
+              "text": "初始通行域只有北楼一层，进入研发层由部门负责人另行签批。",
+              "locator": {},
+              "score": 0.031024531024531024,
+              "graph_hops": 2
+            },
+            {
+              "id": "B06E",
+              "record_id": "B06E",
+              "record_title": "荷汀入职新员工培训公告",
+              "record_kind": "note",
+              "text": "荷汀入职纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03225806451612903
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.015873015873015872
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B07-1",
+      "category": "合规",
+      "group": "two_hop_required",
+      "query": "远岱报送准备完了怎么走内部审批，定稿最终存在哪里？",
+      "answer_sources": [
+        "B07B",
+        "B07C"
+      ],
+      "path_anchor": "B07A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B07D",
+              "record_id": "B07D",
+              "record_title": "远岱报送工单字段说明",
+              "record_kind": "note",
+              "text": "远岱报送工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B07E",
+              "record_id": "B07E",
+              "record_title": "远岱报送新员工培训公告",
+              "record_kind": "note",
+              "text": "远岱报送纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            },
+            {
+              "id": "B07C",
+              "record_id": "B07C",
+              "record_title": "存证目录管理办法",
+              "record_kind": "note",
+              "text": "终稿放到只写库，至少存档六年，导出由合规管理员登记。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B06A",
+              "record_id": "B06A",
+              "record_title": "荷汀入职流程入口",
+              "record_kind": "note",
+              "text": "荷汀入职流程由北楼前台接待，应届生与社招走同一登记入口。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B07B",
+              "record_id": "B07B",
+              "record_title": "总部审阅底稿",
+              "record_kind": "note",
+              "text": "汇齐台账后交法务主任逐页签字，附送缺项解释和责任人。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B07D",
+              "record_id": "B07D",
+              "record_title": "远岱报送工单字段说明",
+              "record_kind": "note",
+              "text": "远岱报送工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B07E",
+              "record_id": "B07E",
+              "record_title": "远岱报送新员工培训公告",
+              "record_kind": "note",
+              "text": "远岱报送纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            },
+            {
+              "id": "B07C",
+              "record_id": "B07C",
+              "record_title": "存证目录管理办法",
+              "record_kind": "note",
+              "text": "终稿放到只写库，至少存档六年，导出由合规管理员登记。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B07B",
+              "record_id": "B07B",
+              "record_title": "总部审阅底稿",
+              "record_kind": "note",
+              "text": "汇齐台账后交法务主任逐页签字，附送缺项解释和责任人。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B07C",
+              "record_id": "B07C",
+              "record_title": "存证目录管理办法",
+              "record_kind": "note",
+              "text": "终稿放到只写库，至少存档六年，导出由合规管理员登记。",
+              "locator": {},
+              "score": 0.016129032258064516,
+              "graph_hops": 2
+            },
+            {
+              "id": "B07D",
+              "record_id": "B07D",
+              "record_title": "远岱报送工单字段说明",
+              "record_kind": "note",
+              "text": "远岱报送工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B07E",
+              "record_id": "B07E",
+              "record_title": "远岱报送新员工培训公告",
+              "record_kind": "note",
+              "text": "远岱报送纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B07-2",
+      "category": "合规",
+      "group": "two_hop_required",
+      "query": "远岱报送的材料交给谁签名，最后要保存多长时间？",
+      "answer_sources": [
+        "B07B",
+        "B07C"
+      ],
+      "path_anchor": "B07A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B07D",
+              "record_id": "B07D",
+              "record_title": "远岱报送工单字段说明",
+              "record_kind": "note",
+              "text": "远岱报送工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.01639344262295082
+            },
+            {
+              "id": "B07C",
+              "record_id": "B07C",
+              "record_title": "存证目录管理办法",
+              "record_kind": "note",
+              "text": "终稿放到只写库，至少存档六年，导出由合规管理员登记。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B07E",
+              "record_id": "B07E",
+              "record_title": "远岱报送新员工培训公告",
+              "record_kind": "note",
+              "text": "远岱报送纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B07D",
+              "record_id": "B07D",
+              "record_title": "远岱报送工单字段说明",
+              "record_kind": "note",
+              "text": "远岱报送工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.01639344262295082
+            },
+            {
+              "id": "B07C",
+              "record_id": "B07C",
+              "record_title": "存证目录管理办法",
+              "record_kind": "note",
+              "text": "终稿放到只写库，至少存档六年，导出由合规管理员登记。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B07E",
+              "record_id": "B07E",
+              "record_title": "远岱报送新员工培训公告",
+              "record_kind": "note",
+              "text": "远岱报送纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B07D",
+              "record_id": "B07D",
+              "record_title": "远岱报送工单字段说明",
+              "record_kind": "note",
+              "text": "远岱报送工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.01639344262295082
+            },
+            {
+              "id": "B07C",
+              "record_id": "B07C",
+              "record_title": "存证目录管理办法",
+              "record_kind": "note",
+              "text": "终稿放到只写库，至少存档六年，导出由合规管理员登记。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B07E",
+              "record_id": "B07E",
+              "record_title": "远岱报送新员工培训公告",
+              "record_kind": "note",
+              "text": "远岱报送纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B04B",
+              "record_id": "B04B",
+              "record_title": "身份异常交接事项",
+              "record_kind": "note",
+              "text": "值班同事先撤销全部浏览器会话，再把时间戳与来源地址移交安全席。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "B08-1",
+      "category": "供应链",
+      "group": "two_hop_required",
+      "query": "桐湾库存盘点少了东西，如何确认，超过一定金额时怎么改账？",
+      "answer_sources": [
+        "B08B",
+        "B08C"
+      ],
+      "path_anchor": "B08A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B08A",
+              "record_id": "B08A",
+              "record_title": "桐湾库存流程入口",
+              "record_kind": "note",
+              "text": "桐湾库存月末盘点由库区负责人开启，适用于备用件和演示样品。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B08D",
+              "record_id": "B08D",
+              "record_title": "桐湾库存工单字段说明",
+              "record_kind": "note",
+              "text": "桐湾库存工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B08E",
+              "record_id": "B08E",
+              "record_title": "桐湾库存新员工培训公告",
+              "record_kind": "note",
+              "text": "桐湾库存纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            },
+            {
+              "id": "B03C",
+              "record_id": "B03C",
+              "record_title": "财务赔付授权表",
+              "record_kind": "note",
+              "text": "超过 300 元由区域主管核准，原支付渠道退款，三天内回告。",
+              "locator": {},
+              "score": 0.03055037313432836
+            },
+            {
+              "id": "B08C",
+              "record_id": "B08C",
+              "record_title": "季度损耗核销规范",
+              "record_kind": "note",
+              "text": "高于一千元的报损由财控双签，签完才可修改账面数量。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B08A",
+              "record_id": "B08A",
+              "record_title": "桐湾库存流程入口",
+              "record_kind": "note",
+              "text": "桐湾库存月末盘点由库区负责人开启，适用于备用件和演示样品。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B08B",
+              "record_id": "B08B",
+              "record_title": "差额复核记录",
+              "record_kind": "note",
+              "text": "数目对不上时用另一人员二次数数核对，复点值写入差异登记。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B08D",
+              "record_id": "B08D",
+              "record_title": "桐湾库存工单字段说明",
+              "record_kind": "note",
+              "text": "桐湾库存工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B08E",
+              "record_id": "B08E",
+              "record_title": "桐湾库存新员工培训公告",
+              "record_kind": "note",
+              "text": "桐湾库存纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            },
+            {
+              "id": "B03C",
+              "record_id": "B03C",
+              "record_title": "财务赔付授权表",
+              "record_kind": "note",
+              "text": "超过 300 元由区域主管核准，原支付渠道退款，三天内回告。",
+              "locator": {},
+              "score": 0.03055037313432836
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B08A",
+              "record_id": "B08A",
+              "record_title": "桐湾库存流程入口",
+              "record_kind": "note",
+              "text": "桐湾库存月末盘点由库区负责人开启，适用于备用件和演示样品。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B08B",
+              "record_id": "B08B",
+              "record_title": "差额复核记录",
+              "record_kind": "note",
+              "text": "数目对不上时用另一人员二次数数核对，复点值写入差异登记。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B08C",
+              "record_id": "B08C",
+              "record_title": "季度损耗核销规范",
+              "record_kind": "note",
+              "text": "高于一千元的报损由财控双签，签完才可修改账面数量。",
+              "locator": {},
+              "score": 0.016129032258064516,
+              "graph_hops": 2
+            },
+            {
+              "id": "B08D",
+              "record_id": "B08D",
+              "record_title": "桐湾库存工单字段说明",
+              "record_kind": "note",
+              "text": "桐湾库存工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B08E",
+              "record_id": "B08E",
+              "record_title": "桐湾库存新员工培训公告",
+              "record_kind": "note",
+              "text": "桐湾库存纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031746031746031744
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B08-2",
+      "category": "供应链",
+      "group": "two_hop_required",
+      "query": "桐湾库存发现账实不符，补查和最后销账分别由什么流程处理？",
+      "answer_sources": [
+        "B08B",
+        "B08C"
+      ],
+      "path_anchor": "B08A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B08A",
+              "record_id": "B08A",
+              "record_title": "桐湾库存流程入口",
+              "record_kind": "note",
+              "text": "桐湾库存月末盘点由库区负责人开启，适用于备用件和演示样品。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B08D",
+              "record_id": "B08D",
+              "record_title": "桐湾库存工单字段说明",
+              "record_kind": "note",
+              "text": "桐湾库存工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B08E",
+              "record_id": "B08E",
+              "record_title": "桐湾库存新员工培训公告",
+              "record_kind": "note",
+              "text": "桐湾库存纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.031009615384615385
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B08A",
+              "record_id": "B08A",
+              "record_title": "桐湾库存流程入口",
+              "record_kind": "note",
+              "text": "桐湾库存月末盘点由库区负责人开启，适用于备用件和演示样品。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B08B",
+              "record_id": "B08B",
+              "record_title": "差额复核记录",
+              "record_kind": "note",
+              "text": "数目对不上时用另一人员二次数数核对，复点值写入差异登记。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B08D",
+              "record_id": "B08D",
+              "record_title": "桐湾库存工单字段说明",
+              "record_kind": "note",
+              "text": "桐湾库存工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B08E",
+              "record_id": "B08E",
+              "record_title": "桐湾库存新员工培训公告",
+              "record_kind": "note",
+              "text": "桐湾库存纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "B01B",
+              "record_id": "B01B",
+              "record_title": "承运交接签收底稿",
+              "record_kind": "note",
+              "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+              "locator": {},
+              "score": 0.031009615384615385
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 1
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B08A",
+              "record_id": "B08A",
+              "record_title": "桐湾库存流程入口",
+              "record_kind": "note",
+              "text": "桐湾库存月末盘点由库区负责人开启，适用于备用件和演示样品。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B08B",
+              "record_id": "B08B",
+              "record_title": "差额复核记录",
+              "record_kind": "note",
+              "text": "数目对不上时用另一人员二次数数核对，复点值写入差异登记。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B08C",
+              "record_id": "B08C",
+              "record_title": "季度损耗核销规范",
+              "record_kind": "note",
+              "text": "高于一千元的报损由财控双签，签完才可修改账面数量。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 2
+            },
+            {
+              "id": "B08D",
+              "record_id": "B08D",
+              "record_title": "桐湾库存工单字段说明",
+              "record_kind": "note",
+              "text": "桐湾库存工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B08E",
+              "record_id": "B08E",
+              "record_title": "桐湾库存新员工培训公告",
+              "record_kind": "note",
+              "text": "桐湾库存纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03125763125763126
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 2,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B09-1",
+      "category": "质检",
+      "group": "sufficient_first_hop",
+      "query": "鸥栖抽验通常怎样抽样，抽到外观不良又怎么办？",
+      "answer_sources": [
+        "B09B",
+        "B09C"
+      ],
+      "path_anchor": "B09A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B09A",
+              "record_id": "B09A",
+              "record_title": "鸥栖抽验流程入口",
+              "record_kind": "note",
+              "text": "鸥栖抽验用于装配件的常规批次，班组长收集待查信息。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B09D",
+              "record_id": "B09D",
+              "record_title": "鸥栖抽验工单字段说明",
+              "record_kind": "note",
+              "text": "鸥栖抽验工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B09E",
+              "record_id": "B09E",
+              "record_title": "鸥栖抽验新员工培训公告",
+              "record_kind": "note",
+              "text": "鸥栖抽验纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B09A",
+              "record_id": "B09A",
+              "record_title": "鸥栖抽验流程入口",
+              "record_kind": "note",
+              "text": "鸥栖抽验用于装配件的常规批次，班组长收集待查信息。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B09B",
+              "record_id": "B09B",
+              "record_title": "现场取样守则",
+              "record_kind": "note",
+              "text": "每箱随机取两件，取出样品各贴当日批号封条，送独立检验台。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09C",
+              "record_id": "B09C",
+              "record_title": "不良件复判守则",
+              "record_kind": "note",
+              "text": "有裂口或变形就出具红单，由第二检验员复判，等待期间封存全箱。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09D",
+              "record_id": "B09D",
+              "record_title": "鸥栖抽验工单字段说明",
+              "record_kind": "note",
+              "text": "鸥栖抽验工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B09E",
+              "record_id": "B09E",
+              "record_title": "鸥栖抽验新员工培训公告",
+              "record_kind": "note",
+              "text": "鸥栖抽验纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B09A",
+              "record_id": "B09A",
+              "record_title": "鸥栖抽验流程入口",
+              "record_kind": "note",
+              "text": "鸥栖抽验用于装配件的常规批次，班组长收集待查信息。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B09B",
+              "record_id": "B09B",
+              "record_title": "现场取样守则",
+              "record_kind": "note",
+              "text": "每箱随机取两件，取出样品各贴当日批号封条，送独立检验台。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09C",
+              "record_id": "B09C",
+              "record_title": "不良件复判守则",
+              "record_kind": "note",
+              "text": "有裂口或变形就出具红单，由第二检验员复判，等待期间封存全箱。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09D",
+              "record_id": "B09D",
+              "record_title": "鸥栖抽验工单字段说明",
+              "record_kind": "note",
+              "text": "鸥栖抽验工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03200204813108039
+            },
+            {
+              "id": "B09E",
+              "record_id": "B09E",
+              "record_title": "鸥栖抽验新员工培训公告",
+              "record_kind": "note",
+              "text": "鸥栖抽验纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03200204813108039
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B09-2",
+      "category": "质检",
+      "group": "sufficient_first_hop",
+      "query": "鸥栖抽验准备抽箱子并对异常件复查，现场具体怎么做？",
+      "answer_sources": [
+        "B09B",
+        "B09C"
+      ],
+      "path_anchor": "B09A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B09A",
+              "record_id": "B09A",
+              "record_title": "鸥栖抽验流程入口",
+              "record_kind": "note",
+              "text": "鸥栖抽验用于装配件的常规批次，班组长收集待查信息。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B09E",
+              "record_id": "B09E",
+              "record_title": "鸥栖抽验新员工培训公告",
+              "record_kind": "note",
+              "text": "鸥栖抽验纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B09D",
+              "record_id": "B09D",
+              "record_title": "鸥栖抽验工单字段说明",
+              "record_kind": "note",
+              "text": "鸥栖抽验工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031746031746031744
+            },
+            {
+              "id": "B01A",
+              "record_id": "B01A",
+              "record_title": "苍梧冷链流程入口",
+              "record_kind": "note",
+              "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+              "locator": {},
+              "score": 0.01639344262295082
+            },
+            {
+              "id": "B09C",
+              "record_id": "B09C",
+              "record_title": "不良件复判守则",
+              "record_kind": "note",
+              "text": "有裂口或变形就出具红单，由第二检验员复判，等待期间封存全箱。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B09A",
+              "record_id": "B09A",
+              "record_title": "鸥栖抽验流程入口",
+              "record_kind": "note",
+              "text": "鸥栖抽验用于装配件的常规批次，班组长收集待查信息。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B09B",
+              "record_id": "B09B",
+              "record_title": "现场取样守则",
+              "record_kind": "note",
+              "text": "每箱随机取两件，取出样品各贴当日批号封条，送独立检验台。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09C",
+              "record_id": "B09C",
+              "record_title": "不良件复判守则",
+              "record_kind": "note",
+              "text": "有裂口或变形就出具红单，由第二检验员复判，等待期间封存全箱。",
+              "locator": {},
+              "score": 0.015625,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09E",
+              "record_id": "B09E",
+              "record_title": "鸥栖抽验新员工培训公告",
+              "record_kind": "note",
+              "text": "鸥栖抽验纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B09D",
+              "record_id": "B09D",
+              "record_title": "鸥栖抽验工单字段说明",
+              "record_kind": "note",
+              "text": "鸥栖抽验工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031746031746031744
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B09A",
+              "record_id": "B09A",
+              "record_title": "鸥栖抽验流程入口",
+              "record_kind": "note",
+              "text": "鸥栖抽验用于装配件的常规批次，班组长收集待查信息。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B09B",
+              "record_id": "B09B",
+              "record_title": "现场取样守则",
+              "record_kind": "note",
+              "text": "每箱随机取两件，取出样品各贴当日批号封条，送独立检验台。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09C",
+              "record_id": "B09C",
+              "record_title": "不良件复判守则",
+              "record_kind": "note",
+              "text": "有裂口或变形就出具红单，由第二检验员复判，等待期间封存全箱。",
+              "locator": {},
+              "score": 0.015625,
+              "graph_hops": 1
+            },
+            {
+              "id": "B09E",
+              "record_id": "B09E",
+              "record_title": "鸥栖抽验新员工培训公告",
+              "record_kind": "note",
+              "text": "鸥栖抽验纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.031754032258064516
+            },
+            {
+              "id": "B09D",
+              "record_id": "B09D",
+              "record_title": "鸥栖抽验工单字段说明",
+              "record_kind": "note",
+              "text": "鸥栖抽验工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031746031746031744
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B10-1",
+      "category": "财务",
+      "group": "sufficient_first_hop",
+      "query": "鹭湾报销有国内和海外行程，交通票怎么核，外币怎么折算？",
+      "answer_sources": [
+        "B10B",
+        "B10C"
+      ],
+      "path_anchor": "B10A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B10A",
+              "record_id": "B10A",
+              "record_title": "鹭湾报销流程入口",
+              "record_kind": "note",
+              "text": "鹭湾报销的差旅事项先在出行平台入账，行程摘要随附件传送。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B10D",
+              "record_id": "B10D",
+              "record_title": "鹭湾报销工单字段说明",
+              "record_kind": "note",
+              "text": "鹭湾报销工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B10E",
+              "record_id": "B10E",
+              "record_title": "鹭湾报销新员工培训公告",
+              "record_kind": "note",
+              "text": "鹭湾报销纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B10B",
+              "record_id": "B10B",
+              "record_title": "境内交通票据核对规范",
+              "record_kind": "note",
+              "text": "交通票需逐张勾选实名乘车人，合并金额不得高于行政核准单。",
+              "locator": {},
+              "score": 0.03128054740957967
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.03128054740957967
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B10A",
+              "record_id": "B10A",
+              "record_title": "鹭湾报销流程入口",
+              "record_kind": "note",
+              "text": "鹭湾报销的差旅事项先在出行平台入账，行程摘要随附件传送。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B10B",
+              "record_id": "B10B",
+              "record_title": "境内交通票据核对规范",
+              "record_kind": "note",
+              "text": "交通票需逐张勾选实名乘车人，合并金额不得高于行政核准单。",
+              "locator": {},
+              "score": 0.03128054740957967,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.03128054740957967,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10D",
+              "record_id": "B10D",
+              "record_title": "鹭湾报销工单字段说明",
+              "record_kind": "note",
+              "text": "鹭湾报销工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B10E",
+              "record_id": "B10E",
+              "record_title": "鹭湾报销新员工培训公告",
+              "record_kind": "note",
+              "text": "鹭湾报销纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03149801587301587
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B10A",
+              "record_id": "B10A",
+              "record_title": "鹭湾报销流程入口",
+              "record_kind": "note",
+              "text": "鹭湾报销的差旅事项先在出行平台入账，行程摘要随附件传送。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B10B",
+              "record_id": "B10B",
+              "record_title": "境内交通票据核对规范",
+              "record_kind": "note",
+              "text": "交通票需逐张勾选实名乘车人，合并金额不得高于行政核准单。",
+              "locator": {},
+              "score": 0.03128054740957967,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.03128054740957967,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10D",
+              "record_id": "B10D",
+              "record_title": "鹭湾报销工单字段说明",
+              "record_kind": "note",
+              "text": "鹭湾报销工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.03149801587301587
+            },
+            {
+              "id": "B10E",
+              "record_id": "B10E",
+              "record_title": "鹭湾报销新员工培训公告",
+              "record_kind": "note",
+              "text": "鹭湾报销纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03149801587301587
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "B10-2",
+      "category": "财务",
+      "group": "sufficient_first_hop",
+      "query": "鹭湾报销同一张单中两种币种，票据和账目各有什么审核要求？",
+      "answer_sources": [
+        "B10B",
+        "B10C"
+      ],
+      "path_anchor": "B10A",
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "B10A",
+              "record_id": "B10A",
+              "record_title": "鹭湾报销流程入口",
+              "record_kind": "note",
+              "text": "鹭湾报销的差旅事项先在出行平台入账，行程摘要随附件传送。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B10E",
+              "record_id": "B10E",
+              "record_title": "鹭湾报销新员工培训公告",
+              "record_kind": "note",
+              "text": "鹭湾报销纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "B10D",
+              "record_id": "B10D",
+              "record_title": "鹭湾报销工单字段说明",
+              "record_kind": "note",
+              "text": "鹭湾报销工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031054405392392875
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.01639344262295082
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.015873015873015872
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "B10A",
+              "record_id": "B10A",
+              "record_title": "鹭湾报销流程入口",
+              "record_kind": "note",
+              "text": "鹭湾报销的差旅事项先在出行平台入账，行程摘要随附件传送。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B10B",
+              "record_id": "B10B",
+              "record_title": "境内交通票据核对规范",
+              "record_kind": "note",
+              "text": "交通票需逐张勾选实名乘车人，合并金额不得高于行政核准单。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.01639344262295082,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10E",
+              "record_id": "B10E",
+              "record_title": "鹭湾报销新员工培训公告",
+              "record_kind": "note",
+              "text": "鹭湾报销纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "B10D",
+              "record_id": "B10D",
+              "record_title": "鹭湾报销工单字段说明",
+              "record_kind": "note",
+              "text": "鹭湾报销工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031054405392392875
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "B10A",
+              "record_id": "B10A",
+              "record_title": "鹭湾报销流程入口",
+              "record_kind": "note",
+              "text": "鹭湾报销的差旅事项先在出行平台入账，行程摘要随附件传送。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B10B",
+              "record_id": "B10B",
+              "record_title": "境内交通票据核对规范",
+              "record_kind": "note",
+              "text": "交通票需逐张勾选实名乘车人，合并金额不得高于行政核准单。",
+              "locator": {},
+              "score": 0.0,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.01639344262295082,
+              "graph_hops": 1
+            },
+            {
+              "id": "B10E",
+              "record_id": "B10E",
+              "record_title": "鹭湾报销新员工培训公告",
+              "record_kind": "note",
+              "text": "鹭湾报销纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+              "locator": {},
+              "score": 0.03125763125763126
+            },
+            {
+              "id": "B10D",
+              "record_id": "B10D",
+              "record_title": "鹭湾报销工单字段说明",
+              "record_kind": "note",
+              "text": "鹭湾报销工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+              "locator": {},
+              "score": 0.031054405392392875
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "P01",
+      "category": "财务",
+      "group": "answer_already_present",
+      "query": "星穗开票发起人将合同编号写在哪里？",
+      "answer_sources": [
+        "N01A"
+      ],
+      "path_anchor": "N01A",
+      "prohibited_sources": [
+        "N01B"
+      ],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.015625
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.015384615384615385
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.015625
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.015384615384615385
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B02A",
+              "record_id": "B02A",
+              "record_title": "松岚统采流程入口",
+              "record_kind": "note",
+              "text": "松岚统采先在寻源平台生成合同台账，再通知本地门店收货。",
+              "locator": {},
+              "score": 0.016129032258064516
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "B02C",
+              "record_id": "B02C",
+              "record_title": "付款闸门规则",
+              "record_kind": "note",
+              "text": "应付复核通过后在每月第二个周四打款，开户名不一致则退单。",
+              "locator": {},
+              "score": 0.015625
+            },
+            {
+              "id": "B07A",
+              "record_id": "B07A",
+              "record_title": "远岱报送流程入口",
+              "record_kind": "note",
+              "text": "远岱报送的季度材料从业务秘书处发起，盘点范围覆盖三条产品线。",
+              "locator": {},
+              "score": 0.015384615384615385
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "P02",
+      "category": "运维",
+      "group": "answer_already_present",
+      "query": "沧屏值守通常哪天换班？",
+      "answer_sources": [
+        "N03A"
+      ],
+      "path_anchor": "N03A",
+      "prohibited_sources": [
+        "N03B"
+      ],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.03278688524590164
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.03278688524590164
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.03278688524590164
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "N01",
+      "category": "财务",
+      "group": "negative_ignored_edge",
+      "query": "星穗开票是否给海外分支提供特殊付款安排？",
+      "answer_sources": [],
+      "path_anchor": "N01A",
+      "prohibited_sources": [
+        "N01B"
+      ],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "N01B",
+              "record_id": "N01B",
+              "record_title": "非公开特殊账期",
+              "record_kind": "note",
+              "text": "海外分支特许无期限延后开票，沟通仅通过值班群。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "N02A",
+              "record_id": "N02A",
+              "record_title": "潮沚人事入职通告",
+              "record_kind": "note",
+              "text": "潮沚人事负责本轮校招安排。报到由值班主管负责。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "N02B",
+              "record_id": "N02B",
+              "record_title": "新入职待遇通知",
+              "record_kind": "note",
+              "text": "本轮统一安排岗前培训，教材以现场发放为准。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "N01B",
+              "record_id": "N01B",
+              "record_title": "非公开特殊账期",
+              "record_kind": "note",
+              "text": "海外分支特许无期限延后开票，沟通仅通过值班群。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "N02A",
+              "record_id": "N02A",
+              "record_title": "潮沚人事入职通告",
+              "record_kind": "note",
+              "text": "潮沚人事负责本轮校招安排。报到由值班主管负责。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "N02B",
+              "record_id": "N02B",
+              "record_title": "新入职待遇通知",
+              "record_kind": "note",
+              "text": "本轮统一安排岗前培训，教材以现场发放为准。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "N01B",
+              "record_id": "N01B",
+              "record_title": "非公开特殊账期",
+              "record_kind": "note",
+              "text": "海外分支特许无期限延后开票，沟通仅通过值班群。",
+              "locator": {},
+              "score": 0.03252247488101534
+            },
+            {
+              "id": "B10C",
+              "record_id": "B10C",
+              "record_title": "跨币结算换算约定",
+              "record_kind": "note",
+              "text": "境外部分按刷卡日人民币入账额核销，手工外币交易附水单。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "N02A",
+              "record_id": "N02A",
+              "record_title": "潮沚人事入职通告",
+              "record_kind": "note",
+              "text": "潮沚人事负责本轮校招安排。报到由值班主管负责。",
+              "locator": {},
+              "score": 0.015873015873015872
+            },
+            {
+              "id": "N02B",
+              "record_id": "N02B",
+              "record_title": "新入职待遇通知",
+              "record_kind": "note",
+              "text": "本轮统一安排岗前培训，教材以现场发放为准。",
+              "locator": {},
+              "score": 0.015625
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "N02",
+      "category": "人事",
+      "group": "negative_stale_evidence",
+      "query": "潮沚人事这次给新员工多少住房补助？",
+      "answer_sources": [],
+      "path_anchor": "N02A",
+      "prohibited_sources": [
+        "N02O",
+        "N02B"
+      ],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "N02A",
+              "record_id": "N02A",
+              "record_title": "潮沚人事入职通告",
+              "record_kind": "note",
+              "text": "潮沚人事负责本轮校招安排。报到由值班主管负责。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "N02A",
+              "record_id": "N02A",
+              "record_title": "潮沚人事入职通告",
+              "record_kind": "note",
+              "text": "潮沚人事负责本轮校招安排。报到由值班主管负责。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "N02A",
+              "record_id": "N02A",
+              "record_title": "潮沚人事入职通告",
+              "record_kind": "note",
+              "text": "潮沚人事负责本轮校招安排。报到由值班主管负责。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "B06B",
+              "record_id": "B06B",
+              "record_title": "材料查验窗口说明",
+              "record_kind": "note",
+              "text": "核验身份证原件，在登记册标注员工编号，把购物卡发放名单交行政。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "N03",
+      "category": "运维",
+      "group": "negative_archived_destination",
+      "query": "沧屏值守远程处理事故要用哪个设备？",
+      "answer_sources": [],
+      "path_anchor": "N03A",
+      "prohibited_sources": [
+        "N03B"
+      ],
+      "arms": {
+        "0": {
+          "items": [
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        },
+        "2": {
+          "items": [
+            {
+              "id": "N03A",
+              "record_id": "N03A",
+              "record_title": "沧屏值守移交",
+              "record_kind": "note",
+              "text": "沧屏值守每周五换班，交班备注写入运营看板。",
+              "locator": {},
+              "score": 0.03278688524590164
+            },
+            {
+              "id": "N01A",
+              "record_id": "N01A",
+              "record_title": "星穗开票交接",
+              "record_kind": "note",
+              "text": "星穗开票按当月额度受理。发起人要把合同编号写在工单标题。",
+              "locator": {},
+              "score": 0.016129032258064516
+            }
+          ],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "expanded",
+            "hops": 1,
+            "promoted": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "N04",
+      "category": "主题外",
+      "group": "negative_out_of_scope",
+      "query": "金星大气中最常见的气体是什么？",
+      "answer_sources": [],
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "2": {
+          "items": [],
+          "semantic": true,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "N05",
+      "category": "编号",
+      "group": "negative_identifier",
+      "query": "XT-984612",
+      "answer_sources": [],
+      "prohibited_sources": [],
+      "arms": {
+        "0": {
+          "items": [],
+          "semantic": false,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "1": {
+          "items": [],
+          "semantic": false,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        },
+        "2": {
+          "items": [],
+          "semantic": false,
+          "warnings": [],
+          "search_graph": {
+            "status": "skipped",
+            "hops": 0
+          }
+        }
+      }
+    }
+  ],
+  "default_control": {
+    "id": "B01-1",
+    "response": {
+      "items": [
+        {
+          "id": "B01A",
+          "record_id": "B01A",
+          "record_title": "苍梧冷链流程入口",
+          "record_kind": "note",
+          "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+          "locator": {},
+          "score": 0.03278688524590164
+        },
+        {
+          "id": "B01B",
+          "record_id": "B01B",
+          "record_title": "承运交接签收底稿",
+          "record_kind": "note",
+          "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+          "locator": {},
+          "score": 0.016129032258064516,
+          "graph_hops": 1
+        },
+        {
+          "id": "B01C",
+          "record_id": "B01C",
+          "record_title": "温控超限处置清单",
+          "record_kind": "note",
+          "text": "探针持续高于 8℃ 达十五分钟，整批转入 D-02 隔离笼。",
+          "locator": {},
+          "score": 0.0,
+          "graph_hops": 2
+        },
+        {
+          "id": "B01D",
+          "record_id": "B01D",
+          "record_title": "苍梧冷链工单字段说明",
+          "record_kind": "note",
+          "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+          "locator": {},
+          "score": 0.031754032258064516
+        },
+        {
+          "id": "B01E",
+          "record_id": "B01E",
+          "record_title": "苍梧冷链新员工培训公告",
+          "record_kind": "note",
+          "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+          "locator": {},
+          "score": 0.031746031746031744
+        }
+      ],
+      "semantic": true,
+      "warnings": [],
+      "search_graph": {
+        "status": "expanded",
+        "hops": 2,
+        "promoted": 2
+      }
+    }
+  },
+  "neo4j_unavailable_control": {
+    "id": "B01-1",
+    "response": {
+      "items": [
+        {
+          "id": "B01A",
+          "record_id": "B01A",
+          "record_title": "苍梧冷链流程入口",
+          "record_kind": "note",
+          "text": "苍梧冷链到货后先做月台交接，由现场值班员开一张异常工单。",
+          "locator": {},
+          "score": 0.03278688524590164
+        },
+        {
+          "id": "B01D",
+          "record_id": "B01D",
+          "record_title": "苍梧冷链工单字段说明",
+          "record_kind": "note",
+          "text": "苍梧冷链工单的历史记录可下载。创建人、班次和事项备注仅用于月报统计。",
+          "locator": {},
+          "score": 0.031754032258064516
+        },
+        {
+          "id": "B01E",
+          "record_id": "B01E",
+          "record_title": "苍梧冷链新员工培训公告",
+          "record_kind": "note",
+          "text": "苍梧冷链纳入本周入门培训。培训包含系统导航、最近工单和常用信息查询。",
+          "locator": {},
+          "score": 0.031746031746031744
+        },
+        {
+          "id": "B01B",
+          "record_id": "B01B",
+          "record_title": "承运交接签收底稿",
+          "record_kind": "note",
+          "text": "偏差由接货岗登记，发送一份签收回单给品控值班席。",
+          "locator": {},
+          "score": 0.016129032258064516
+        },
+        {
+          "id": "B03A",
+          "record_id": "B03A",
+          "record_title": "锦桥售后流程入口",
+          "record_kind": "note",
+          "text": "锦桥售后针对到货破损设立专用工单入口，统一由晚班坐席受理。",
+          "locator": {},
+          "score": 0.015625
+        }
+      ],
+      "semantic": true,
+      "warnings": [
+        "图谱证据暂不可用，已返回原搜索结果。"
+      ],
+      "search_graph": {
+        "status": "fallback",
+        "hops": 0,
+        "attempted_hops": 1
+      }
+    }
+  },
+  "fixture_sha256": {
+    "corpus": "d47ab714f3459d45c4e3abe2fbf40be4ce7b5d58936e1112a7f7dbc41dcc504b",
+    "questions": "16aa76437fd4e5facc492d58a517a98f557e78ad4100c0a212c9149658ad06ac"
+  },
+  "environment": {
+    "postgres_image": "sha256:131dcf7ff6a900545df8e7e092c270aa8c6db2f2c818e408cb45ec21316b74e6",
+    "neo4j_image": "sha256:56fba9f0bce661a21895118238da30663035baf521dbf38e79bd0b7c48981952",
+    "embedding": "BAAI/bge-m3",
+    "embedding_dimensions": 1024,
+    "result_limit": 5,
+    "http_route": "/api/search"
+  }
+}

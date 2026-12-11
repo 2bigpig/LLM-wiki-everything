@@ -1,12 +1,15 @@
 """Build and write the rebuildable Neo4j graph projection."""
 
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from wiki_app import db
+from wiki_app.config import get_settings
 from wiki_app.integrations.neo4j import Neo4jUnavailable, get_driver
 from wiki_app.models import (
     CaptureInput,
@@ -20,11 +23,13 @@ from wiki_app.models import (
 )
 from wiki_app.modules.capture.evidence import active_source_ids
 from wiki_app.modules.capture.topic_aliases import CANONICAL_KEYS, TOPIC_NAMES, topic_id
+from wiki_app.modules.graph.outbox import projection_revision
 from wiki_app.modules.graph.service import valid_evidence
 from wiki_app.modules.knowledge.discovery import wiki_link_relations
 from wiki_app.modules.knowledge.service import current_page_source_ids
 
 PROJECTION_SOURCE = "llm-wiki"
+_REBUILD_LOCK = 81020261210
 
 
 @dataclass(frozen=True)
@@ -50,7 +55,8 @@ class GraphProjection:
     edges: tuple[EdgeRow, ...]
 
 
-def _node(kind: str, identifier: str, **properties) -> NodeRow:
+def _node(kind: str, identifier: str, /, **properties) -> NodeRow:
+    # 节点类别按位置传入，资源自身的 kind 保留在节点属性中。
     return NodeRow(kind, identifier, properties)
 
 
@@ -73,7 +79,8 @@ def build_projection(session: Session, generation: str | None = None) -> GraphPr
     for record in visible_records.values():
         nodes[("record", record.id)] = _node(
             "record", record.id, title=record.title, version=record.version,
-            created_at=record.created_at.isoformat(),
+            created_at=record.created_at.isoformat(), capture_candidates=0,
+            topic_candidates=0, relation_candidates=0, projected_neighbors=0,
         )
 
     inputs = list(session.scalars(
@@ -98,9 +105,11 @@ def build_projection(session: Session, generation: str | None = None) -> GraphPr
         source = f"record:{item.record_id}"
         target = f"resource:{item.resource_id}"
         capture_inputs[(source, target)].append(item.id)
+        nodes[("record", item.record_id)].properties["capture_candidates"] += 1
         records_by_resource[item.resource_id].append(visible_records[item.record_id])
     for (source, target), input_ids in capture_inputs.items():
-        value = _edge("CAPTURES", source, target, input_ids=input_ids)
+        value = _edge("CAPTURES", source, target, input_ids=input_ids,
+                      positions=[inputs_by_id[item_id].position for item_id in input_ids])
         edges[value.key] = value
     for resource_id, values in records_by_resource.items():
         ordered = sorted({record.id: record for record in values}.values(), key=lambda item: (item.created_at, item.id))
@@ -119,7 +128,7 @@ def build_projection(session: Session, generation: str | None = None) -> GraphPr
     source_ids.update(source_id for link in links for source_id in link.source_ids)
     relations = list(session.scalars(select(Relation).where(
         Relation.feedback != "ignored",
-        Relation.record_id.in_(visible_records), Relation.target_id.in_(visible_records),
+        or_(Relation.record_id.in_(visible_records), Relation.target_id.in_(visible_records)),
     )))
     source_ids.update(item["source_id"] for relation in relations for item in relation.evidence)
     pages = list(session.scalars(select(WikiPage)))
@@ -138,6 +147,8 @@ def build_projection(session: Session, generation: str | None = None) -> GraphPr
 
     topic_nodes: dict[str, set[str]] = defaultdict(set)
     for link in links:
+        if link.scope == "record":
+            nodes[("record", link.record_id)].properties["topic_candidates"] += 1
         evidence = [{"source_id": source_id} for source_id in link.source_ids]
         if (evidence or link.scope != "record") and not valid_evidence(session, evidence):
             continue
@@ -167,11 +178,15 @@ def build_projection(session: Session, generation: str | None = None) -> GraphPr
         )
 
     for relation in relations:
-        if not valid_evidence(session, relation.evidence):
+        endpoints = {relation.record_id, relation.target_id}
+        for record_id in endpoints & visible_records.keys():
+            nodes[("record", record_id)].properties["relation_candidates"] += 1
+        if not endpoints <= visible_records.keys() or not valid_evidence(session, relation.evidence):
             continue
         edge = _edge(
             "RELATED", f"record:{relation.record_id}", f"record:{relation.target_id}", relation.id,
             relation_id=relation.id, relation_kind=relation.kind, feedback=relation.feedback,
+            created_at=relation.created_at.isoformat(),
             evidence_ids=[item["source_id"] for item in relation.evidence],
         )
         edges[edge.key] = edge
@@ -185,14 +200,17 @@ def build_projection(session: Session, generation: str | None = None) -> GraphPr
                 "wiki", page.id, title=page.title, version=page.version,
             )
             citations: dict[tuple[str, str], list[str]] = defaultdict(list)
-            for source_id in ids:
+            for source_id in page.source_ids:
+                if source_id not in ids:
+                    continue
                 source = sources.get(source_id)
                 if source and source.record_id in visible_records:
                     citations[(f"record:{source.record_id}", f"wiki:{page.id}")].append(source_id)
             for (source_node, target_node), evidence_ids in citations.items():
                 edge = _edge(
                     "CITES", source_node, target_node,
-                    evidence_ids=evidence_ids, wiki_version=page.version,
+                    evidence_ids=sorted(evidence_ids), wiki_version=page.version,
+                    updated_at=page.updated_at.isoformat(),
                 )
                 edges[edge.key] = edge
 
@@ -204,6 +222,12 @@ def build_projection(session: Session, generation: str | None = None) -> GraphPr
                          wiki_version=readable_pages[page_id].version)
             edges[edge.key] = edge
 
+    # 根节点保存已发布的一跳边数。读取时即使版本匹配，也能检测缺边。
+    for edge in edges.values():
+        if edge.kind in ("CAPTURES", "BELONGS_TO", "CITES", "RELATED") and edge.source.startswith("record:"):
+            nodes[("record", edge.source.removeprefix("record:"))].properties["projected_neighbors"] += 1
+        if edge.kind == "RELATED" and edge.source != edge.target:
+            nodes[("record", edge.target.removeprefix("record:"))].properties["projected_neighbors"] += 1
     return GraphProjection(generation, tuple(nodes.values()), tuple(edges.values()))
 
 
@@ -220,7 +244,26 @@ def _run(transaction, query: str, **parameters):
     transaction.run(query, **parameters).consume()
 
 
-def _write_generation(transaction, projection: GraphProjection):
+def _reserve_generation(transaction):
+    # 序号由 Neo4j 持久化。PostgreSQL 重启或恢复后不会复用旧序号。
+    return transaction.run("""
+        MERGE (state:WikiProjectionState {source: $source})
+        SET state.issued_order = coalesce(state.issued_order, state.write_order, 0) + 1
+        RETURN state.issued_order AS write_order, state.revision AS revision
+    """, source=PROJECTION_SOURCE).single(strict=True)
+
+
+def _write_generation(transaction, projection: GraphProjection, revision: str, write_order: int):
+    # Neo4j 持有自己的写锁，因此 PostgreSQL 连接丢失后旧任务也不能覆盖新快照。
+    state = transaction.run("""
+        MATCH (state:WikiProjectionState {source: $source})
+        SET state.fence = coalesce(state.fence, 0) + 1
+        RETURN state.issued_order AS issued_order, state.write_order AS write_order
+    """, source=PROJECTION_SOURCE).single(strict=True)
+    if state["write_order"] == write_order:
+        return False
+    if state["issued_order"] != write_order:
+        raise Neo4jUnavailable("本次图谱重建已被更新的任务替代。")
     for kind, label in _LABELS.items():
         rows = [
             {"id": node.identifier, "properties": node.properties}
@@ -266,28 +309,59 @@ def _write_generation(transaction, projection: GraphProjection):
         WHERE node._source = $source AND node._generation <> $generation
         DETACH DELETE node
     """, source=PROJECTION_SOURCE, generation=projection.generation)
+    _run(transaction, """
+        MATCH (state:WikiProjectionState {source: $source})
+        SET state.revision = $revision, state.write_order = $write_order,
+            state.generation = $generation
+    """, source=PROJECTION_SOURCE, revision=revision, write_order=write_order,
+         generation=projection.generation)
+    return True
 
 
-def write_projection(projection: GraphProjection):
+@contextmanager
+def _projection_connection():
+    # 同一连接同时持锁和读快照，多个 Worker 等锁时也不会耗尽两份连接。
+    with db.engine.connect() as connection:
+        connection.exec_driver_sql("SELECT pg_advisory_lock(%s)", (_REBUILD_LOCK,))
+        try:
+            connection.commit()
+            yield connection
+        finally:
+            if not connection.invalidated:
+                try:
+                    connection.rollback()
+                    connection.exec_driver_sql("SELECT pg_advisory_unlock(%s)", (_REBUILD_LOCK,))
+                except Exception:
+                    connection.invalidate()
+                    raise
+
+
+def rebuild(*, force: bool = True):
     driver = get_driver()
     if driver is None:
         raise Neo4jUnavailable("Neo4j 未启用。")
-    from wiki_app.config import get_settings
-
     settings = get_settings()
-    with driver.session(database=settings.neo4j.database) as session:
+    # 手动回填和 Worker 共用顺序。先拿锁和序号，再打开只读快照。
+    with _projection_connection() as source, driver.session(database=settings.neo4j.database) as target:
+        _run(target, """
+            CREATE CONSTRAINT llm_wiki_projection_source IF NOT EXISTS
+            FOR (state:WikiProjectionState) REQUIRE state.source IS UNIQUE
+        """)
+        reserved = target.execute_write(_reserve_generation)
+        with Session(source.execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True)) as session:
+            revision = projection_revision(session)
+            if not force and reserved["revision"] == revision:
+                return {"applied": False}
+            projection = build_projection(session)
         for kind, label in _LABELS.items():
-            _run(session, f"""
+            _run(target, f"""
                 CREATE CONSTRAINT llm_wiki_{kind}_id IF NOT EXISTS
                 FOR (node:{label}) REQUIRE node.id IS UNIQUE
             """)
-        session.execute_write(_write_generation, projection)
+        applied = target.execute_write(_write_generation, projection, revision, reserved["write_order"])
     return {
         "generation": projection.generation,
         "nodes": len(projection.nodes),
         "edges": len(projection.edges),
+        "applied": applied,
     }
-
-
-def rebuild(session: Session):
-    return write_projection(build_projection(session))

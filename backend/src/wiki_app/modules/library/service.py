@@ -153,6 +153,7 @@ def stage_knowledge_edit(session: Session, record: Record, old_specs, new_specs,
     record.kind = "mixed" if len(pieces) > 1 else (
         "link" if record.url else "file" if any(item.kind == "file" for item in pieces) else "text"
     )
+    request_projection(session, "record", record.id, record.version, reason="knowledge_edited")
 
 
 def edit_record(session: Session, record_id: str, data: RecordEdit) -> Record:

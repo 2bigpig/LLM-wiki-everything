@@ -5,10 +5,14 @@ from datetime import timedelta
 from wiki_app import db
 from wiki_app.models import GraphProjectionEvent, now
 from wiki_app.modules.graph.outbox import (
+    PROJECTION_RECONCILE_KIND,
     claim_event,
     event_id_for,
     mark_failed,
     mark_processed,
+    pending_event_ids,
+    projection_revision,
+    recover_failed,
     recover_stale,
     request_projection,
 )
@@ -23,7 +27,22 @@ def test_projection_requests_coalesce_by_aggregate(environment):
         event = session.get(GraphProjectionEvent, event_id_for("record", "record-1"))
         assert event.status == "pending"
         assert event.aggregate_version == 2
-        assert event.payload == {"reasons": ["capture", "topics"]}
+        assert event.payload["reasons"] == ["capture", "topics"]
+
+
+def test_projection_revision_tracks_same_version_feedback_but_not_queue_state(environment):
+    event_id = event_id_for("record", "record-1")
+    with db.transaction() as session:
+        request_projection(session, "record", "record-1", 1, reason="capture")
+        previous = projection_revision(session)
+    with db.transaction() as session:
+        assert claim_event(session, event_id, 30) is not None
+        assert projection_revision(session) == previous
+        request_projection(session, PROJECTION_RECONCILE_KIND, "startup", reason="worker_startup")
+        assert projection_revision(session) == previous
+    with db.transaction() as session:
+        request_projection(session, "record", "record-1", 1, reason="relation_feedback")
+        assert projection_revision(session) != previous
 
 
 def test_stale_claim_can_be_recovered_and_old_claim_cannot_complete(environment):
@@ -75,3 +94,15 @@ def test_failed_projection_requeues_with_backoff_until_limit(environment):
         event = session.get(GraphProjectionEvent, event_id_for("record", "record-2"))
         assert event.status == "failed"
         assert event.attempts == 2
+        assert event.scheduled_for is not None
+
+    with db.transaction() as session:
+        assert recover_failed(session, 10) == 0
+        assert not pending_event_ids(session, 10)
+        event = session.get(GraphProjectionEvent, event_id_for("record", "record-2"))
+        event.scheduled_for = now() - timedelta(seconds=1)
+    with db.transaction() as session:
+        assert recover_failed(session, 10) == 1
+        event_id, = pending_event_ids(session, 10)
+        claim = claim_event(session, event_id, 30)
+        assert claim is not None and mark_processed(session, claim)

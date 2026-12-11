@@ -23,6 +23,8 @@ def configure(monkeypatch, tmp_path):
     raw["paths"].update(data_dir=str(tmp_path), log_dir=str(tmp_path / "logs"))
     raw["models"]["embeddings_enabled"] = False
     raw["llm"]["llm_model"] = ""
+    # 只有显式提供独立 Neo4j 的集成用例才会启用图谱投影。
+    raw["neo4j"].update(enabled=False, projection_mode="disabled", read_mode="postgres")
     # 普通回归不能弹出用户Edge授权；授权连接在专门用例中显式注入。
     raw.setdefault("discovery", {})["ego_enabled"] = False
     monkeypatch.setenv("WIKI_CONFIG_FILE", str(path))

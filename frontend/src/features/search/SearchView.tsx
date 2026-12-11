@@ -128,6 +128,7 @@ export default function SearchView() {
                 {hit.text.length > 650 ? '…' : ''}
               </p>
               <span className="topic">{locationLabel(hit.locator)}</span>
+              {hit.graph_hops && <span className="subtle"> · {hit.graph_hops} 跳关联证据</span>}
             </Link>
           ))}
         </div>

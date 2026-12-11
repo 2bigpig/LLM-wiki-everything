@@ -1,0 +1,142 @@
+{
+  "neo4j": "5.26.35",
+  "remaining_fixture_nodes": 0,
+  "cases": [
+    {
+      "question": "从支付直接关联到哪些当前架构证据？",
+      "seed": "支付",
+      "depth": 1,
+      "expected": [
+        "A2",
+        "A4"
+      ],
+      "actual": [
+        "A2",
+        "A4"
+      ],
+      "passed": true
+    },
+    {
+      "question": "支付经过队列可追踪到哪些监控证据及上游依据？",
+      "seed": "支付",
+      "depth": 2,
+      "expected": [
+        "A2",
+        "A4",
+        "M1",
+        "M2"
+      ],
+      "actual": [
+        "A2",
+        "A4",
+        "M1",
+        "M2"
+      ],
+      "passed": true
+    },
+    {
+      "question": "支付三跳之内有哪些架构、监控和值班证据？",
+      "seed": "支付",
+      "depth": 3,
+      "expected": [
+        "A2",
+        "A4",
+        "M1",
+        "M2",
+        "O3"
+      ],
+      "actual": [
+        "A2",
+        "A4",
+        "M1",
+        "M2",
+        "O3"
+      ],
+      "passed": true
+    },
+    {
+      "question": "从主队列沿有效关系可看到哪些两跳证据？",
+      "seed": "队列",
+      "depth": 2,
+      "expected": [
+        "A3",
+        "A4",
+        "M1",
+        "O3"
+      ],
+      "actual": [
+        "A3",
+        "A4",
+        "M1",
+        "O3"
+      ],
+      "passed": true
+    },
+    {
+      "question": "告警通知的直接依据在哪里？",
+      "seed": "队列告警",
+      "depth": 1,
+      "expected": [
+        "O4"
+      ],
+      "actual": [
+        "O4"
+      ],
+      "passed": true
+    },
+    {
+      "question": "旧缓存自己的当前出边有哪些？",
+      "seed": "旧缓存",
+      "depth": 1,
+      "expected": [
+        "O6"
+      ],
+      "actual": [
+        "O6"
+      ],
+      "passed": true
+    },
+    {
+      "question": "磁盘直接触发哪条告警？",
+      "seed": "磁盘",
+      "depth": 1,
+      "expected": [
+        "O5"
+      ],
+      "actual": [
+        "O5"
+      ],
+      "passed": true
+    },
+    {
+      "question": "历史告警还有下游吗？",
+      "seed": "历史告警",
+      "depth": 3,
+      "expected": [],
+      "actual": [],
+      "passed": true
+    },
+    {
+      "question": "未知支付系统有关联证据吗？",
+      "seed": "未知支付系统",
+      "depth": 3,
+      "expected": [],
+      "actual": [],
+      "passed": true
+    },
+    {
+      "question": "从积压指标出发，能追到通知值班组的依据吗？",
+      "seed": "积压",
+      "depth": 2,
+      "expected": [
+        "O3",
+        "O4"
+      ],
+      "actual": [
+        "O3",
+        "O4"
+      ],
+      "passed": true
+    }
+  ]
+}

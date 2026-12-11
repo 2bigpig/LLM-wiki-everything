@@ -10,6 +10,7 @@ from wiki_app.models import Attachment, CaptureInput, CapturePart, Record, Sourc
 from wiki_app.modules.capture.evidence import source_in_version
 from wiki_app.modules.capture.rules import link_identity
 from wiki_app.modules.capture.service import current_inputs, ensure_inputs, resource_for
+from wiki_app.modules.graph.outbox import request_projection
 
 
 def checked_record(session, record_id, version):
@@ -30,7 +31,11 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
     from wiki_app.modules.search.service import searchable
 
     with db.transaction() as session:
-        inputs = ensure_inputs(session, checked_record(session, record.id, record.version))
+        current = checked_record(session, record.id, record.version)
+        existing = current_inputs(session, current)
+        inputs = ensure_inputs(session, current)
+        if len(existing) != len(inputs):
+            request_projection(session, "record", record.id, record.version, reason="inputs_materialized")
     for item in inputs:
         if not item.included or item.status in ("succeeded", "failed", "partial", "waiting_browser", "unavailable", "skipped"):
             continue
@@ -48,7 +53,10 @@ def process_inputs(record: Record, attachments: list[Attachment]) -> tuple[list[
                     stored = session.get(CaptureInput, item.id)
                     if item.kind == "url" and metadata.get("url"):
                         identity, final_url = link_identity(metadata["url"])
-                        stored.resource_id = resource_for(session, "url", identity, final_url, final_url).id
+                        resource_id = resource_for(session, "url", identity, final_url, final_url).id
+                        if stored.resource_id != resource_id:
+                            stored.resource_id = resource_id
+                            request_projection(session, "record", record.id, record.version, reason="resource_redirected")
                         stored.url = final_url
                         duplicate = session.scalar(select(CaptureInput.id).where(
                             CaptureInput.record_id == record.id, CaptureInput.version == record.version,

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from wiki_app.errors import AppError
 from wiki_app.models import Record, Source, WikiPage, WikiRevision, now
 from wiki_app.modules.capture.evidence import active_source_ids
+from wiki_app.modules.graph.outbox import request_projection
 from wiki_app.modules.knowledge.service import (
     body_citations,
     current_body,
@@ -167,4 +168,5 @@ def apply_restore(session: Session, page_id: str, data: RestoreApplyRequest) -> 
     page = _page(session, page_id)
     note = f"从第 {data.revision} 版恢复" + {"body": "正文", "body_and_notes": "正文和个人笔记", "notes": "个人笔记"}[data.scope]
     snapshot(session, page, "restore", note + "。")
+    request_projection(session, "wiki", page.id, page.version, reason="wiki_history_restored")
     return page

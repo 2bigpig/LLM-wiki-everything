@@ -2,14 +2,18 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from hashlib import md5
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.orm import Session
 
 from wiki_app.models import GraphProjectionEvent, now
 
 PROJECTION_EVENT_KIND = "projection_requested"
+PROJECTION_RECONCILE_KIND = "projection_reconcile"
+_PROJECTION_FORMAT = "2:"
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -31,6 +35,19 @@ def event_id_for(aggregate_kind: str, aggregate_id: str) -> str:
     return str(uuid5(NAMESPACE_URL, f"llm-wiki:graph-projection:{aggregate_kind}:{aggregate_id}"))
 
 
+def projection_revision(session: Session) -> str:
+    """对快照中的事实变更计算版本，队列领取和重试不改变它。"""
+    revision = GraphProjectionEvent.payload["revision"].as_string()
+    facts = GraphProjectionEvent.aggregate_kind != PROJECTION_RECONCILE_KIND
+    if session.get_bind().dialect.name == "postgresql":
+        value = GraphProjectionEvent.id + ":" + func.coalesce(revision, "")
+        ordered = func.string_agg(value, aggregate_order_by(",", GraphProjectionEvent.id))
+        return _PROJECTION_FORMAT + session.scalar(select(func.md5(func.coalesce(ordered, ""))).where(facts))
+    rows = session.execute(select(GraphProjectionEvent.id, revision).where(facts).order_by(GraphProjectionEvent.id))
+    return _PROJECTION_FORMAT + md5(",".join(f"{key}:{value or ''}" for key, value in rows).encode(),
+                                    usedforsecurity=False).hexdigest()
+
+
 def request_projection(
     session: Session,
     aggregate_kind: str,
@@ -42,28 +59,29 @@ def request_projection(
     """在当前业务事务内合并同一聚合的最新投影请求。"""
     event_id = event_id_for(aggregate_kind, aggregate_id)
     event = session.get(GraphProjectionEvent, event_id, with_for_update=True)
+    payload = {"reasons": [reason] if reason else [], "revision": uuid4().hex}
+    values = dict(
+        id=event_id, aggregate_kind=aggregate_kind, aggregate_id=aggregate_id,
+        aggregate_version=aggregate_version, event_kind=PROJECTION_EVENT_KIND,
+        payload=payload, status="pending", scheduled_for=now(),
+    )
+    if event is None and session.get_bind().dialect.name == "postgresql":
+        # 还没有事件行时，主键负责串行化第一次并发登记。
+        session.execute(insert(GraphProjectionEvent).values(**values).on_conflict_do_nothing())
+        event = session.get(GraphProjectionEvent, event_id, with_for_update=True, populate_existing=True)
     reasons = []
     if event is not None:
         reasons.extend(event.payload.get("reasons", []))
     if reason and reason not in reasons:
         reasons.append(reason)
     if event is None:
-        event = GraphProjectionEvent(
-            id=event_id,
-            aggregate_kind=aggregate_kind,
-            aggregate_id=aggregate_id,
-            aggregate_version=aggregate_version,
-            event_kind=PROJECTION_EVENT_KIND,
-            payload={"reasons": reasons},
-            status="pending",
-            scheduled_for=now(),
-        )
+        event = GraphProjectionEvent(**values)
         session.add(event)
     else:
         if aggregate_version is not None:
             event.aggregate_version = max(event.aggregate_version or aggregate_version, aggregate_version)
         event.event_kind = PROJECTION_EVENT_KIND
-        event.payload = {"reasons": reasons}
+        event.payload = {**payload, "reasons": reasons}
         event.status = "pending"
         event.claimed_at = None
         event.claim_token = None
@@ -130,6 +148,25 @@ def recover_stale(session: Session, stale_after_seconds: float, limit: int) -> i
     return len(rows)
 
 
+def recover_failed(session: Session, limit: int) -> int:
+    """重新派发已到期的失败事件。旧版本未设重试时间的失败事件也纳入恢复。"""
+    current = now()
+    rows = list(session.scalars(
+        select(GraphProjectionEvent)
+        .where(
+            GraphProjectionEvent.status == "failed",
+            or_(GraphProjectionEvent.scheduled_for.is_(None), GraphProjectionEvent.scheduled_for <= current),
+        )
+        .order_by(GraphProjectionEvent.scheduled_for.asc().nullsfirst(), GraphProjectionEvent.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    ))
+    for event in rows:
+        event.status = "pending"
+        event.scheduled_for = current
+    return len(rows)
+
+
 def mark_processed(session: Session, claim: ProjectionClaim) -> bool:
     event = session.get(GraphProjectionEvent, claim.event_id, with_for_update=True)
     if event is None or event.status != "claimed" or event.claim_token != claim.token:
@@ -159,7 +196,7 @@ def mark_failed(
     event.error = message
     if event.attempts >= max_attempts:
         event.status = "failed"
-        event.scheduled_for = None
+        event.scheduled_for = now() + timedelta(seconds=max(60, retry_wait_seconds * 8))
     else:
         event.status = "pending"
         event.scheduled_for = now() + timedelta(

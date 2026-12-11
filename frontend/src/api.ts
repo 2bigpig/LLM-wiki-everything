@@ -172,6 +172,7 @@ export interface TokenActivityData {
 export interface SearchHit {
   id: string; record_id: string; record_title: string; record_kind: string
   text: string; locator: Source['locator']; score: number
+  graph_hops?: 1 | 2
 }
 
 export class ApiError extends Error {

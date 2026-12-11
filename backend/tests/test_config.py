@@ -22,7 +22,9 @@ from wiki_app.integrations.extraction import split_text
 
 def test_ports_paths_secrets_and_container_context(configure, monkeypatch, tmp_path):
     configure(services={"api_port": 18000, "frontend_port": 15173, "ocr_port": 18101,
-                        "asr_port": 18102, "embedding_port": 18103, "model_http_port": 18100},
+                        "asr_port": 18102, "embedding_port": 18103, "model_http_port": 18100,
+                        "container_host": "127.0.0.2"},
+              neo4j={"container_host": "graph-db"},
               database={"db_port": 15432, "db_container_port": 15433},
               paths={"data_dir": "relative/files"})
     monkeypatch.setenv("POSTGRES_PASSWORD", "a@b:/?#%")
@@ -33,6 +35,8 @@ def test_ports_paths_secrets_and_container_context(configure, monkeypatch, tmp_p
     assert settings.ocr_url.endswith(":18101")
     assert settings.asr_url.endswith(":18102")
     assert settings.embedding_url.endswith(":18103")
+    assert settings.container_host == "127.0.0.2"
+    assert settings.neo4j.container_host == "graph-db"
     assert settings.data_dir == tmp_path / "relative/files"
     assert quote("a@b:/?#%", safe="") in settings.database_url
     assert "connect_timeout=5" in settings.database_url

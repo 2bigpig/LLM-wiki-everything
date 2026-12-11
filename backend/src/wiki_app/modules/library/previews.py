@@ -20,6 +20,7 @@ from wiki_app.integrations import link_preview, media, platform_video, web
 from wiki_app.integrations.storage import storage_path
 from wiki_app.models import Attachment, CaptureInput, Record, RecordPreview, Source, now
 from wiki_app.modules.capture.evidence import input_in_version, source_in_version
+from wiki_app.modules.graph.outbox import request_projection
 
 logger = logging.getLogger(__name__)
 GENERATION_REVISION = 2
@@ -201,12 +202,17 @@ def generate(identifier):
             from wiki_app.modules.capture.rules import link_identity
             from wiki_app.modules.capture.service import resource_for
 
+            redirected = False
             for value in items:
                 if value.get("source_url") and value["thumbnail_key"]:
                     identity, canonical = link_identity(value["source_url"])
                     capture = session.get(CaptureInput, value["id"])
+                    resource_id = resource_for(session, "url", identity, canonical, canonical).id
+                    redirected |= capture.resource_id != resource_id
                     capture.url = canonical
-                    capture.resource_id = resource_for(session, "url", identity, canonical, canonical).id
+                    capture.resource_id = resource_id
+            if redirected:
+                request_projection(session, "record", current.id, current.version, reason="preview_resource_redirected")
 
 
 def prepare_url(url, record, version, value, target):

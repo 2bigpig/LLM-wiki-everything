@@ -1,5 +1,6 @@
-"""Optional Neo4j connection owned by the graph projection layer."""
+"""图谱投影使用的 Neo4j 连接。"""
 
+from contextlib import contextmanager
 from threading import Lock
 
 from wiki_app.config import get_settings
@@ -30,6 +31,7 @@ def get_driver():
                 settings.neo4j_uri,
                 auth=(settings.neo4j.user, settings.neo4j_password.get_secret_value()),
                 connection_timeout=settings.neo4j.connect_timeout_seconds,
+                connection_acquisition_timeout=settings.neo4j.connect_timeout_seconds,
                 max_connection_pool_size=settings.neo4j.max_connection_pool_size,
             )
         return _driver
@@ -44,6 +46,23 @@ def verify_connectivity() -> bool:
     except Exception as exc:
         raise Neo4jUnavailable("Neo4j 当前不可用。") from exc
     return True
+
+
+@contextmanager
+def read_transaction():
+    driver = get_driver()
+    if driver is None:
+        raise Neo4jUnavailable("Neo4j 未启用。")
+    from neo4j.exceptions import DriverError, Neo4jError
+
+    config = get_settings().neo4j
+    try:
+        with driver.session(database=config.database) as session, session.begin_transaction(
+            timeout=config.connect_timeout_seconds,
+        ) as transaction:
+            yield transaction
+    except (Neo4jError, DriverError) as exc:
+        raise Neo4jUnavailable(type(exc).__name__) from exc
 
 
 def close_driver():

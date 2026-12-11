@@ -463,6 +463,11 @@ class Settings(PublicConfig):
     model_credential_key: SecretStr = Field(default=SecretStr(""), exclude=True)
     neo4j_password: SecretStr = Field(default=SecretStr(""), exclude=True)
 
+    @property
+    def container_host(self) -> str:
+        """模型服务沿用原监听地址，Neo4j 的容器地址通过 neo4j.container_host 读取。"""
+        return self.services.container_host
+
     def __getattr__(self, name):
         # 兼容已有扁平调用，业务模块无需关心 YAML 如何分组。
         for group in PublicConfig.model_fields:

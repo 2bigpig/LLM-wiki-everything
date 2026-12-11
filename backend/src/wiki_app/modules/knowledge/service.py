@@ -195,8 +195,8 @@ def save_relation(
             where=Relation.feedback != "ignored",
         )
     )
-    request_projection(session, "record", owner, reason="relation")
-    request_projection(session, "record", other, reason="relation")
+    # 一条待办就会重建整图。只登记本次处理的收藏，避免双向关系写入交叉等待。
+    request_projection(session, "record", record_id, reason="relation")
 
 
 def snapshot(session: Session, page: WikiPage, actor: str, note: str, run_id: str | None = None):
@@ -377,6 +377,7 @@ def edit_personal(session: Session, page_id: str, version: int, personal: str) -
         raise AppError("页面已更新或不存在，请刷新后再保存。", "version_conflict", 409)
     page = session.get(WikiPage, page_id, populate_existing=True)
     snapshot(session, page, "user", "修改个人笔记。")
+    request_projection(session, "wiki", page.id, page.version, reason="wiki_personal_edited")
     return page
 
 

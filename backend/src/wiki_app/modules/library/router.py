@@ -311,6 +311,7 @@ def archive(record_id: str, archived: bool | None = None):
             ProcessingRun.record_id == record.id, ProcessingRun.version == record.version,
         )):
             record.status = "pending_update"
+        request_projection(session, "record", record.id, record.version, reason="archive")
         return record_out(record)
 
 
@@ -353,5 +354,4 @@ def relation_feedback(relation_id: str, data: RelationFeedback):
             relation.feedback = data.feedback
             session.get(Record, relation.record_id).updated_at = now()
             request_projection(session, "record", relation.record_id, reason="relation_feedback")
-            request_projection(session, "record", relation.target_id, reason="relation_feedback")
         return {"id": relation.id, "feedback": relation.feedback}

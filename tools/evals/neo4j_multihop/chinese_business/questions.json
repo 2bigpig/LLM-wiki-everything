@@ -1,0 +1,318 @@
+[
+  {
+    "id": "B01-1",
+    "category": "仓配",
+    "group": "two_hop_required",
+    "query": "苍梧冷链发现到货不对劲，现场怎么转交，最后货要放哪？",
+    "answer_sources": [
+      "B01B",
+      "B01C"
+    ],
+    "path_anchor": "B01A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B01-2",
+    "category": "仓配",
+    "group": "two_hop_required",
+    "query": "苍梧冷链收货这一单出了问题，从服务台转到最终处置有什么规定？",
+    "answer_sources": [
+      "B01B",
+      "B01C"
+    ],
+    "path_anchor": "B01A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B02-1",
+    "category": "采购",
+    "group": "two_hop_required",
+    "query": "松岚统采确认收货后，哪些凭据要交，款项何时出去？",
+    "answer_sources": [
+      "B02B",
+      "B02C"
+    ],
+    "path_anchor": "B02A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B02-2",
+    "category": "采购",
+    "group": "two_hop_required",
+    "query": "松岚统采门店拿到货以后，怎么才能把钱付到商家账户？",
+    "answer_sources": [
+      "B02B",
+      "B02C"
+    ],
+    "path_anchor": "B02A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B03-1",
+    "category": "客诉",
+    "group": "two_hop_required",
+    "query": "锦桥售后发现包裹损坏怎么办，较大的赔款由谁点头？",
+    "answer_sources": [
+      "B03B",
+      "B03C"
+    ],
+    "path_anchor": "B03A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B03-2",
+    "category": "客诉",
+    "group": "two_hop_required",
+    "query": "锦桥售后跟客户谈妥补偿后，前后要留什么材料，怎么把补偿发出去？",
+    "answer_sources": [
+      "B03B",
+      "B03C"
+    ],
+    "path_anchor": "B03A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B04-1",
+    "category": "安全",
+    "group": "two_hop_required",
+    "query": "白芷账号出现不认识的会话，第一步操作和之后换密件的顺序是什么？",
+    "answer_sources": [
+      "B04B",
+      "B04C"
+    ],
+    "path_anchor": "B04A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B04-2",
+    "category": "安全",
+    "group": "two_hop_required",
+    "query": "白芷账号这次疑似被冒用，值班交给谁，后续有哪些恢复动作？",
+    "answer_sources": [
+      "B04B",
+      "B04C"
+    ],
+    "path_anchor": "B04A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B05-1",
+    "category": "运维",
+    "group": "two_hop_required",
+    "query": "横沙发布翻车怎么办，从恢复动作到放行依据分别是什么？",
+    "answer_sources": [
+      "B05B",
+      "B05C"
+    ],
+    "path_anchor": "B05A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B05-2",
+    "category": "运维",
+    "group": "two_hop_required",
+    "query": "横沙发布出了线上故障，值守同事该先做什么，什么时候能宣告好了？",
+    "answer_sources": [
+      "B05B",
+      "B05C"
+    ],
+    "path_anchor": "B05A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B06-1",
+    "category": "人事",
+    "group": "two_hop_required",
+    "query": "荷汀入职当天怎么登记，刚来的同事能进哪些区域？",
+    "answer_sources": [
+      "B06B",
+      "B06C"
+    ],
+    "path_anchor": "B06A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B06-2",
+    "category": "人事",
+    "group": "two_hop_required",
+    "query": "荷汀入职交完材料后，想去研发区找人需要走什么流程？",
+    "answer_sources": [
+      "B06B",
+      "B06C"
+    ],
+    "path_anchor": "B06A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B07-1",
+    "category": "合规",
+    "group": "two_hop_required",
+    "query": "远岱报送准备完了怎么走内部审批，定稿最终存在哪里？",
+    "answer_sources": [
+      "B07B",
+      "B07C"
+    ],
+    "path_anchor": "B07A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B07-2",
+    "category": "合规",
+    "group": "two_hop_required",
+    "query": "远岱报送的材料交给谁签名，最后要保存多长时间？",
+    "answer_sources": [
+      "B07B",
+      "B07C"
+    ],
+    "path_anchor": "B07A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B08-1",
+    "category": "供应链",
+    "group": "two_hop_required",
+    "query": "桐湾库存盘点少了东西，如何确认，超过一定金额时怎么改账？",
+    "answer_sources": [
+      "B08B",
+      "B08C"
+    ],
+    "path_anchor": "B08A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B08-2",
+    "category": "供应链",
+    "group": "two_hop_required",
+    "query": "桐湾库存发现账实不符，补查和最后销账分别由什么流程处理？",
+    "answer_sources": [
+      "B08B",
+      "B08C"
+    ],
+    "path_anchor": "B08A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B09-1",
+    "category": "质检",
+    "group": "sufficient_first_hop",
+    "query": "鸥栖抽验通常怎样抽样，抽到外观不良又怎么办？",
+    "answer_sources": [
+      "B09B",
+      "B09C"
+    ],
+    "path_anchor": "B09A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B09-2",
+    "category": "质检",
+    "group": "sufficient_first_hop",
+    "query": "鸥栖抽验准备抽箱子并对异常件复查，现场具体怎么做？",
+    "answer_sources": [
+      "B09B",
+      "B09C"
+    ],
+    "path_anchor": "B09A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B10-1",
+    "category": "财务",
+    "group": "sufficient_first_hop",
+    "query": "鹭湾报销有国内和海外行程，交通票怎么核，外币怎么折算？",
+    "answer_sources": [
+      "B10B",
+      "B10C"
+    ],
+    "path_anchor": "B10A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "B10-2",
+    "category": "财务",
+    "group": "sufficient_first_hop",
+    "query": "鹭湾报销同一张单中两种币种，票据和账目各有什么审核要求？",
+    "answer_sources": [
+      "B10B",
+      "B10C"
+    ],
+    "path_anchor": "B10A",
+    "prohibited_sources": []
+  },
+  {
+    "id": "P01",
+    "category": "财务",
+    "group": "answer_already_present",
+    "query": "星穗开票发起人将合同编号写在哪里？",
+    "answer_sources": [
+      "N01A"
+    ],
+    "path_anchor": "N01A",
+    "prohibited_sources": [
+      "N01B"
+    ]
+  },
+  {
+    "id": "P02",
+    "category": "运维",
+    "group": "answer_already_present",
+    "query": "沧屏值守通常哪天换班？",
+    "answer_sources": [
+      "N03A"
+    ],
+    "path_anchor": "N03A",
+    "prohibited_sources": [
+      "N03B"
+    ]
+  },
+  {
+    "id": "N01",
+    "category": "财务",
+    "group": "negative_ignored_edge",
+    "query": "星穗开票是否给海外分支提供特殊付款安排？",
+    "answer_sources": [],
+    "path_anchor": "N01A",
+    "prohibited_sources": [
+      "N01B"
+    ]
+  },
+  {
+    "id": "N02",
+    "category": "人事",
+    "group": "negative_stale_evidence",
+    "query": "潮沚人事这次给新员工多少住房补助？",
+    "answer_sources": [],
+    "path_anchor": "N02A",
+    "prohibited_sources": [
+      "N02O",
+      "N02B"
+    ]
+  },
+  {
+    "id": "N03",
+    "category": "运维",
+    "group": "negative_archived_destination",
+    "query": "沧屏值守远程处理事故要用哪个设备？",
+    "answer_sources": [],
+    "path_anchor": "N03A",
+    "prohibited_sources": [
+      "N03B"
+    ]
+  },
+  {
+    "id": "N04",
+    "category": "主题外",
+    "group": "negative_out_of_scope",
+    "query": "金星大气中最常见的气体是什么？",
+    "answer_sources": [],
+    "prohibited_sources": []
+  },
+  {
+    "id": "N05",
+    "category": "编号",
+    "group": "negative_identifier",
+    "query": "XT-984612",
+    "answer_sources": [],
+    "prohibited_sources": []
+  }
+]
